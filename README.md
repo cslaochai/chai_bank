@@ -61,6 +61,8 @@ chai_bank 是一套银行端模拟系统，独立部署（端口 8096，独立�
 
 **多边净额轧差**：日终按清算日 + 币种把已清算报文按成员拆成应收/应付，压成净额；全体净额之和必须为零，不为零直接拒绝出批次；批次可确认结算。
 
+**清结算落账**：报文清算成功即动账，付款成员在本行有清算账户就扣账（`CLEARING_SEND`）、收款成员有账户就入账（`CLEARING_RECEIVE`），轧差结算按净额划拨（`CLEARING_NET`），退汇原路冲回（`CLEARING_RETURN`）；扣不动按 `AM04 余额不足` 拒绝报文。流水落库后由记账域自动补分录，试算平衡始终闭合。对端是境外同业（本行没有它的账户）时不记本行账，头寸挂清算机构，只在报文层留痕。
+
 **签名与密钥**：银行响应统一用 ECDSA P-256 私钥签名，公钥通过 `/api/bank/signing-key` 公布，ChaiPay 侧反向验签；机机接口带 `X-Partner-Id` 走合作方密钥验签。
 
 ## 技术栈
@@ -72,7 +74,7 @@ chai_bank 是一套银行端模拟系统，独立部署（端口 8096，独立�
 | Java | 21 | 运行时 |
 | Spring Boot | 3.3.6 | 容器与自动装配，端口 8096 |
 | MyBatis-Plus | 3.5.7 | 实体映射与查询，雪花主键 `ASSIGN_ID` |
-| MySQL | 8 | 库 `csbank`（与 chaipay 同实例、独立 schema） |
+| MySQL | 8 | 库 `chaibank`（与 chaipay 同实例、独立 schema） |
 | Spring Actuator | 随 Boot | `/actuator/health`，冒烟脚本探活 |
 | Lombok | 随 Boot | 实体样板代码 |
 
@@ -170,12 +172,12 @@ pwsh -NoProfile -File docs\03-验收脚本\clearing-smoke.ps1
 | 配置项 | 值 | 说明 |
 |---|---|---|
 | `server.port` | 8096 | 后端端口 |
-| `spring.datasource.url` | 内网 MySQL 实例的 `csbank` 库 | 与 chaipay 同实例、独立 schema |
+| `spring.datasource.url` | 内网 MySQL 实例的 `chaibank` 库 | 与 chaipay 同实例、独立 schema |
 | `chaibank.signing.private-key` / `public-key` | ECDSA P-256 | 响应签名密钥，演示明文，生产走 HSM |
-| `chaibank.api-signature.enforce` | `${CSBANK_SIGN_ENFORCE:false}` | 机机接口是否强制验签 |
+| `chaibank.api-signature.enforce` | `${CHAIBANK_SIGN_ENFORCE:false}` | 机机接口是否强制验签 |
 | `chaibank.network.mac-key` | 16 字节十六进制 | ISO 8583 DE64 MAC 密钥 |
 | `chaibank.clearing.mac-key` | 32 位 | 跨境报文鉴别码密钥 |
-| `chaibank.token-secret` | `${CSBANK_TOKEN_SECRET:…}` | 网银令牌签名密钥，8 小时有效 |
+| `chaibank.token-secret` | `${CHAIBANK_TOKEN_SECRET:…}` | 网银令牌签名密钥，8 小时有效 |
 | `chaibank.payout-tick-ms` | 3000 | 出款推进调度间隔 |
 
 前端开发代理见 `source/front/vite.config.js`，`/api` 转发到 8096。
@@ -183,10 +185,10 @@ pwsh -NoProfile -File docs\03-验收脚本\clearing-smoke.ps1
 ## 已知限制
 
 - 渠道与发卡行规则全部内置：授权应答、退汇、拒绝原因都按卡号/金额确定性生成，没有参数化配置表
-- 轧差只到「净额批次 + 确认结算」状态，不自动生成大额支付报文，也不回调 chaipay 记账
+- 轧差结算按净额在本行账户间划拨，不生成大额支付报文，也不回调 chaipay 记账
 - 清算文件与对账单只有落地文本/CSV，没有 FTP/SFTP 推送，也没有 PDF
 - 未建 CA，机构间身份靠公私钥对；演示密钥明文写在配置里
-- 库名仍为 `csbank`、Java 包仍为 `com.csb.bank`（历史命名，改这两处需迁移存量数据，暂未做）
+- 库名 `chaibank`、Java 包 `com.chaibank` 已与目录/模块统一
 - 单机单库，没有分库分表，也没有做多活与灾备
 - 前端无图表库，总览页是卡片 + 表格，不画资金流向图
 

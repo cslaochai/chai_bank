@@ -11,12 +11,12 @@
     <relativePath/>
   </parent>
 
-  <groupId>com.csb</groupId>
+  <groupId>com.chaibank</groupId>
   <artifactId>chaibank-parent</artifactId>
   <version>1.0.0</version>
   <packaging>pom</packaging>
   <name>chaibank-parent</name>
-  <description>CS Bank 银行侧：境内/境外双法人 + 网银，备付金账户、出款、对账单与发卡行授权</description>
+  <description>ChaiBank 银行侧：境内/境外双法人 + 网银，备付金账户、出款、对账单与发卡行授权</description>
 
   <modules>
     <module>chaibank-core-common</module>
@@ -38,37 +38,37 @@
   <dependencyManagement>
     <dependencies>
       <dependency>
-        <groupId>com.csb</groupId>
+        <groupId>com.chaibank</groupId>
         <artifactId>chaibank-core-common</artifactId>
         <version>${project.version}</version>
       </dependency>
       <dependency>
-        <groupId>com.csb</groupId>
+        <groupId>com.chaibank</groupId>
         <artifactId>chaibank-ms-org</artifactId>
         <version>${project.version}</version>
       </dependency>
       <dependency>
-        <groupId>com.csb</groupId>
+        <groupId>com.chaibank</groupId>
         <artifactId>chaibank-ms-account</artifactId>
         <version>${project.version}</version>
       </dependency>
       <dependency>
-        <groupId>com.csb</groupId>
+        <groupId>com.chaibank</groupId>
         <artifactId>chaibank-ms-acquiring</artifactId>
         <version>${project.version}</version>
       </dependency>
       <dependency>
-        <groupId>com.csb</groupId>
+        <groupId>com.chaibank</groupId>
         <artifactId>chaibank-ms-statement</artifactId>
         <version>${project.version}</version>
       </dependency>
       <dependency>
-        <groupId>com.csb</groupId>
+        <groupId>com.chaibank</groupId>
         <artifactId>chaibank-ms-transfer</artifactId>
         <version>${project.version}</version>
       </dependency>
       <dependency>
-        <groupId>com.csb</groupId>
+        <groupId>com.chaibank</groupId>
         <artifactId>chaibank-ms-portal</artifactId>
         <version>${project.version}</version>
       </dependency>

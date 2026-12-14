@@ -26,6 +26,11 @@ Check "成员数" ($ps.Count -ge 6) "$($ps.Count) 家"
 Check "含 ChaiPay" (($ps | Where-Object participantNo -eq "PAY_CP01").Count -eq 1) "PAY_CP01"
 
 Write-Host "== pacs.008 客户汇款 =="
+function Bal($no) {
+  ((Invoke-RestMethod "$Base/api/bank/accounts").data | Where-Object accountNo -eq $no).balanceMinor
+}
+$payer0 = Bal "6217000000000001"
+$payee0 = Bal "6217000000000003"
 $body = @{
   senderNo        = "PAY_CP01"
   receiverNo      = "CHAI_CN"
@@ -44,6 +49,22 @@ Check "报文含 MsgId" ($send.payloadXml -like "*pacs.008.001.08*") "ISO 20022 
 Check "MAC 16 位" ($send.mac.Length -eq 16) $send.mac
 Check "回执 pacs.002" ($send.ack.msgType -eq "pacs.002" -and $send.ack.status -eq "ACSC") $send.ack.msgId
 
+Write-Host "== 清算落账（付款腿扣、收款腿入）=="
+$payer1 = Bal "6217000000000001"
+$payee1 = Bal "6217000000000003"
+Check "付款账户扣账" (($payer0 - $payer1) -eq 123456) "$payer0 -> $payer1"
+Check "收款账户入账" (($payee1 - $payee0) -eq 123456) "$payee0 -> $payee1"
+
+Write-Host "== 余额不足回 AM04 =="
+$poor = @{
+  senderNo = "PAY_CP01"; receiverNo = "CHAI_CN"; amountMinor = 900000000000000; currency = "CNY"
+  debtorName = "超额"; debtorAccount = "6222000000000001"; creditorName = "收款人"; creditorAccount = "6217000000000003"
+} | ConvertTo-Json
+$am = (Invoke-RestMethod "$Base/api/bank/clearing/messages" -Method Post -ContentType "application/json" -Body $poor).data
+Check "拒绝码 AM04" ($am.message.status -eq "RJCT" -and $am.message.rejectCode -eq "AM04") $am.message.rejectReason
+Check "回执同码 AM04" ($am.ack.rejectCode -eq "AM04") $am.ack.rejectCode
+Check "余额未动" ((Bal "6217000000000001") -eq $payer1) "PAY_CP01"
+
 Write-Host "== 拒绝路径（收款账号 999 结尾）=="
 $bad1 = @{
   senderNo = "PAY_CP01"; receiverNo = "CHAI_CN"; amountMinor = 5000; currency = "CNY"
@@ -57,6 +78,8 @@ $ret = (Invoke-RestMethod "$Base/api/bank/clearing/messages/$($send.message.msgI
 Check "退汇报文 camt.056" ($ret.msgType -eq "camt.056") $ret.msgId
 $after = (Invoke-RestMethod "$Base/api/bank/clearing/messages/$($send.message.msgId)").data
 Check "原报文转 RJCT" ($after.status -eq "RJCT") $after.rejectReason
+Check "退汇回到付款账户" ((Bal "6217000000000001") -eq $payer0) "PAY_CP01 复原"
+Check "退汇扣回收款账户" ((Bal "6217000000000003") -eq $payee0) "CHAI_CN 复原"
 
 Write-Host "== 多边净额轧差 =="
 $run = (Invoke-RestMethod "$Base/api/bank/netting/run?currency=CNY" -Method Post).data
@@ -65,8 +88,15 @@ Check "有成员净额" ($run.items.Count -ge 2) "$($run.items.Count) 家"
 Check "贷记=借记" ($run.batch.grossCreditMinor -eq $run.batch.grossDebitMinor) "$($run.batch.grossCreditMinor)"
 $sumNet = ($run.items | Measure-Object -Property netMinor -Sum).Sum
 Check "净额之和为零" ($sumNet -eq 0) "sum=$sumNet"
+$localItems = $run.items | Where-Object { $_.settleAccountNo }
+$beforeMap = @{}
+foreach ($i in $localItems) { $beforeMap[$i.settleAccountNo] = Bal $i.settleAccountNo }
 $st = (Invoke-RestMethod "$Base/api/bank/netting/batches/$($run.batch.batchNo)/settle" -Method Post).data
 Check "结算置 SETTLED" ($st.status -eq "SETTLED") $st.batchNo
+foreach ($i in $localItems) {
+  $delta = (Bal $i.settleAccountNo) - $beforeMap[$i.settleAccountNo]
+  Check "净额划拨 $($i.participantNo)" ($delta -eq $i.netMinor) "delta=$delta net=$($i.netMinor)"
+}
 
 Write-Host "== 旧域回归 =="
 $echo = (Invoke-RestMethod "$Base/api/bank/network/0800" -Method Post -ContentType "application/json" -Body (@{ manageCode = "001301" } | ConvertTo-Json)).data

@@ -2,8 +2,8 @@ spring:
   application:
     name: chaibank-server
   datasource:
-    # 与 chaipay 同实例、独立 schema：银行侧只写 csbank，不碰 chaipay
-    url: jdbc:mysql://192.168.88.132:3306/csbank?useUnicode=true&characterEncoding=utf8&zeroDateTimeBehavior=convertToNull&useSSL=false&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true
+    # 与 chaipay 同实例、独立 schema：银行侧只写 chaibank，不碰 chaipay
+    url: jdbc:mysql://192.168.88.132:3306/chaibank?useUnicode=true&characterEncoding=utf8&zeroDateTimeBehavior=convertToNull&useSSL=false&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true
     driver-class-name: com.mysql.cj.jdbc.Driver
     username: xz_feng
     password: Feng123456!
@@ -35,17 +35,17 @@ management:
 
 logging:
   level:
-    com.csb: INFO
+    com.chaibank: INFO
 
 chaibank:
   # 网银登录令牌签名密钥：生产用环境变量覆盖
-  token-secret: ${CSBANK_TOKEN_SECRET:chaibank-console-token-secret-change-me-2026}
+  token-secret: ${CHAIBANK_TOKEN_SECRET:chaibank-console-token-secret-change-me-2026}
   token-hours: 8
   # 出款推进调度间隔（毫秒），演示用 3 秒；生产由银行核心异步回执驱动
   payout-tick-ms: 3000
   # 机机接口签名：带 X-Partner-Id 一律验签；enforce=true 时未签名直接 401
   api-signature:
-    enforce: ${CSBANK_SIGN_ENFORCE:false}
+    enforce: ${CHAIBANK_SIGN_ENFORCE:false}
   # 响应签名：银行用自己的私钥签，收单方按公布的公钥验（演示密钥明文，生产走 HSM）
   signing:
     key-id: CHAIBANK
@@ -53,8 +53,8 @@ chaibank:
     public-key: "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEtqrhNKKAKyHiVH7Sr3fivXdzQEd1hMXCg8xxwDEZarTdp9fwUD82NZOonK0WMbeIN21zTMudsvjEwJ5sTQpcug=="
   # ISO 8583 DE64 MAC 密钥（ISO 9797-1 算法 3，演示明文）
   network:
-    mac-key: ${CSBANK_MAC_KEY:0123456789ABCDEF0123456789ABCDEF}
+    mac-key: ${CHAIBANK_MAC_KEY:0123456789ABCDEF0123456789ABCDEF}
   # 跨境清算报文鉴别码（HMAC-SHA256）与清算系统标识
   clearing:
-    mac-key: ${CSBANK_CLEARING_MAC_KEY:0123456789ABCDEF0123456789ABCDEF}
+    mac-key: ${CHAIBANK_CLEARING_MAC_KEY:0123456789ABCDEF0123456789ABCDEF}
     system: CIPS

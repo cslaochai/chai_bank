@@ -1,4 +1,4 @@
--- CS Bank 双法人扩展：境内（CSB-CN）/ 境外（CSB-SG）两套发卡行共用一套系统
+-- ChaiBank 双法人扩展：境内（CSB-CN）/ 境外（CSB-SG）两套发卡行共用一套系统
 -- 执行一次即可；重复执行时 ALTER 会报列已存在，可忽略该报错
 
 CREATE TABLE IF NOT EXISTS bank_org (

@@ -59,6 +59,10 @@ export function bizTypeText(type) {
     PAYOUT_RETURN: '出款退汇',
     TRANSFER: '内部划转',
     FEE: '手续费',
-    DEPOSIT: '柜面入金'
+    DEPOSIT: '柜面入金',
+    CLEARING_SEND: '跨境汇款付出',
+    CLEARING_RECEIVE: '跨境汇款收入',
+    CLEARING_NET: '日终轧差结算',
+    CLEARING_RETURN: '跨境退汇'
   }[type] || type
 }
