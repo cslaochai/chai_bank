@@ -34,7 +34,7 @@ public class SettleFileController {
     /**
      * 生成清算文件。
      *
-     * @param orgNo    法人号，默认 CSB-CN
+     * @param orgNo    法人号，默认 CHB-CN
      * @param bizDate  业务日期，默认当天
      * @param currency 币种，默认 CNY
      * @return 文件登记信息（不含全文，避免响应过大）

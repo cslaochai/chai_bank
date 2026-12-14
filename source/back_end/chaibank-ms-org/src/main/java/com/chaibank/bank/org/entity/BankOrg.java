@@ -25,7 +25,7 @@ public class BankOrg {
     @TableId(type = IdType.ASSIGN_ID)
     private Long id;
 
-    /** 机构号：CSB-CN / CSB-SG。 */
+    /** 机构号：CHB-CN / CHB-SG。 */
     private String orgNo;
 
     /** 机构名称。 */

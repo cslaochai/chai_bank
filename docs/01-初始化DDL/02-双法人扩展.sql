@@ -1,9 +1,9 @@
--- ChaiBank 双法人扩展：境内（CSB-CN）/ 境外（CSB-SG）两套发卡行共用一套系统
+-- ChaiBank 双法人扩展：境内（CHB-CN）/ 境外（CHB-SG）两套发卡行共用一套系统
 -- 执行一次即可；重复执行时 ALTER 会报列已存在，可忽略该报错
 
 CREATE TABLE IF NOT EXISTS bank_org (
   id                BIGINT       NOT NULL COMMENT '主键',
-  org_no            VARCHAR(32)  NOT NULL COMMENT '机构号 CSB-CN / CSB-SG',
+  org_no            VARCHAR(32)  NOT NULL COMMENT '机构号 CHB-CN / CHB-SG',
   org_name          VARCHAR(64)  NOT NULL COMMENT '机构名称',
   region            VARCHAR(16)  NOT NULL COMMENT 'DOMESTIC 境内 / OVERSEAS 境外',
   country           VARCHAR(8)   NOT NULL COMMENT '国家代码',
@@ -19,7 +19,7 @@ CREATE TABLE IF NOT EXISTS bank_org (
 
 -- 账户归属法人；历史数据默认为境内行
 ALTER TABLE bank_account
-  ADD COLUMN org_no VARCHAR(32) NOT NULL DEFAULT 'CSB-CN' COMMENT '所属法人' AFTER account_name;
+  ADD COLUMN org_no VARCHAR(32) NOT NULL DEFAULT 'CHB-CN' COMMENT '所属法人' AFTER account_name;
 
 -- 授权流水记录发卡法人（BIN 路由结果）
 ALTER TABLE card_auth

@@ -74,7 +74,7 @@ function copy(text) {
 onMounted(async () => {
   await loadLogs()
   orgs.value = await portalApi.orgs()
-  settleForm.orgNo = orgs.value[0]?.orgNo || 'CSB-CN'
+  settleForm.orgNo = orgs.value[0]?.orgNo || 'CHB-CN'
   await loadSettleFiles()
 })
 </script>

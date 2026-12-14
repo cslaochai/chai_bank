@@ -58,7 +58,7 @@ public class SeedData implements CommandLineRunner {
         }
     }
 
-    /** 境外法人（CSB-SG）补两户：备付金与结算资金池。 */
+    /** 境外法人（CHB-SG）补两户：备付金与结算资金池。 */
     private void ensureOverseasAccounts() {
         openIfAbsent("6217000000000005", "ChaiBank 境外备付金户", "PIA_FX", "USD", 300_000_000L);
         openIfAbsent("6217000000000006", "ChaiBank 境外结算资金池", "SETTLE_POOL", "USD", 80_000_000L);
@@ -71,13 +71,13 @@ public class SeedData implements CommandLineRunner {
         BankAccount account = new BankAccount();
         account.setAccountNo(accountNo);
         account.setAccountName(name);
-        account.setOrgNo("CSB-SG");
+        account.setOrgNo("CHB-SG");
         account.setAccountType(type);
         account.setCurrency(currency);
         account.setBalanceMinor(balanceMinor);
         account.setAvailableMinor(balanceMinor);
         account.setStatus("ACTIVE");
-        account.setOwnerRef("CSB-SG");
+        account.setOwnerRef("CHB-SG");
         account.setOpenedAt(LocalDateTime.now());
         account.setCreatedAt(LocalDateTime.now());
         account.setUpdatedAt(LocalDateTime.now());

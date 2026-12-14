@@ -43,14 +43,14 @@ public class VssSettleService {
     /**
      * 生成某法人某日某币种的清算文件（可重跑覆盖）。
      *
-     * @param orgNo    法人号，如 CSB-CN
+     * @param orgNo    法人号，如 CHB-CN
      * @param bizDate  业务日期，空取当天
      * @param currency 币种，如 CNY
      * @return 文件登记信息
      */
     @Transactional
     public BankSettleFile generate(String orgNo, LocalDate bizDate, String currency) {
-        String org = orgNo == null || orgNo.isBlank() ? "CSB-CN" : orgNo;
+        String org = orgNo == null || orgNo.isBlank() ? "CHB-CN" : orgNo;
         orgs.require(org);
         LocalDate day = bizDate == null ? LocalDate.now() : bizDate;
         if (day.isAfter(LocalDate.now())) {

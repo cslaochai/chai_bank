@@ -13,7 +13,7 @@ import java.time.LocalDateTime;
 /**
  * 法人铺底：两个法人共用一套系统。
  *
- * <p>CSB-CN 走境内人民币、BIN 424242；CSB-SG 走境外离岸、BIN 535353。
+ * <p>CHB-CN 走境内人民币、BIN 424242；CHB-SG 走境外离岸、BIN 535353。
  * 已有数据不覆盖，只补缺。
  */
 @Slf4j
@@ -26,9 +26,9 @@ public class OrgSeedData implements CommandLineRunner {
 
     @Override
     public void run(String... args) {
-        seed("CSB-CN", "ChaiBank 境内分行", "DOMESTIC", "CN", "CSBCCNBJ", "CNY",
+        seed("CHB-CN", "ChaiBank 境内分行", "DOMESTIC", "CN", "CHBCCNBJ", "CNY",
                 "424242", "6217000000000001");
-        seed("CSB-SG", "ChaiBank 境外分行（离岸）", "OVERSEAS", "SG", "CSBCSGSG", "USD",
+        seed("CHB-SG", "ChaiBank 境外分行（离岸）", "OVERSEAS", "SG", "CHBCSGSG", "USD",
                 "535353", "6217000000000005");
         log.info("bank_org 现有法人 {} 家", orgs.count());
     }

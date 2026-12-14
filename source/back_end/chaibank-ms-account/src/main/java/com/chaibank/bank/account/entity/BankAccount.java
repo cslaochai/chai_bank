@@ -26,7 +26,7 @@ public class BankAccount {
     /** 户名。 */
     private String accountName;
 
-    /** 所属法人：CSB-CN 境内 / CSB-SG 境外。 */
+    /** 所属法人：CHB-CN 境内 / CHB-SG 境外。 */
     private String orgNo;
 
     /** 类型：PIA_CNY / PIA_FX / SETTLE_POOL / OPERATING / MERCHANT_SETTLE。 */

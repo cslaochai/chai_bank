@@ -32,7 +32,7 @@ public class CardAuth {
     /** 卡 BIN。 */
     private String cardBin;
 
-    /** 发卡法人：BIN 路由结果，境内 CSB-CN / 境外 CSB-SG。 */
+    /** 发卡法人：BIN 路由结果，境内 CHB-CN / 境外 CHB-SG。 */
     private String orgNo;
 
     /** 授权金额（分）。 */

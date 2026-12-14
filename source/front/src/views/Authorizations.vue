@@ -214,8 +214,8 @@ onBeforeUnmount(() => clearInterval(timer))
     <div class="card" style="margin-bottom: 12px">
       <el-radio-group v-model="orgFilter" size="small">
         <el-radio-button value="">全部发卡行</el-radio-button>
-        <el-radio-button value="CSB-CN">境内行</el-radio-button>
-        <el-radio-button value="CSB-SG">境外行</el-radio-button>
+        <el-radio-button value="CHB-CN">境内行</el-radio-button>
+        <el-radio-button value="CHB-SG">境外行</el-radio-button>
       </el-radio-group>
       <span class="hint" style="margin-left: 10px">BIN 424242 → 境内行，BIN 535353 → 境外行；境外行 ECOM 强制 3DS</span>
     </div>
@@ -234,8 +234,8 @@ onBeforeUnmount(() => clearInterval(timer))
         <el-table-column label="发卡行" width="95">
           <template #default="{ row }">
             <el-tooltip :content="orgName(row.orgNo)" placement="top">
-              <el-tag size="small" :type="row.orgNo === 'CSB-SG' ? 'warning' : 'info'">
-                {{ row.orgNo === 'CSB-SG' ? '境外行' : row.orgNo === 'CSB-CN' ? '境内行' : '-' }}
+              <el-tag size="small" :type="row.orgNo === 'CHB-SG' ? 'warning' : 'info'">
+                {{ row.orgNo === 'CHB-SG' ? '境外行' : row.orgNo === 'CHB-CN' ? '境内行' : '-' }}
               </el-tag>
             </el-tooltip>
           </template>
