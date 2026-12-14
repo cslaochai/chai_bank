@@ -1,0 +1,29 @@
+import { createRouter, createWebHashHistory } from 'vue-router'
+import { auth, loadAuth } from '@/lib/auth'
+
+const routes = [
+  { path: '/login', component: () => import('@/views/Login.vue'), meta: { public: true, title: '登录' } },
+  { path: '/', redirect: '/dashboard' },
+  { path: '/dashboard', component: () => import('@/views/Dashboard.vue'), meta: { title: '首页总览' } },
+  { path: '/accounts', component: () => import('@/views/Accounts.vue'), meta: { title: '账户与流水' } },
+  { path: '/payouts', component: () => import('@/views/Payouts.vue'), meta: { title: '出款业务' } },
+  { path: '/statements', component: () => import('@/views/Statements.vue'), meta: { title: '对账单' } },
+  { path: '/ledger', component: () => import('@/views/Ledger.vue'), meta: { title: '记账分录' } },
+  { path: '/authorizations', component: () => import('@/views/Authorizations.vue'), meta: { title: '卡授权监控' } },
+  { path: '/network', component: () => import('@/views/Network.vue'), meta: { title: '网络与清算' } },
+  { path: '/clearing', component: () => import('@/views/Clearing.vue'), meta: { title: '跨境清算' } },
+  { path: '/partner-keys', component: () => import('@/views/PartnerKeys.vue'), meta: { title: '接口密钥' } },
+  { path: '/:pathMatch(.*)*', redirect: '/dashboard' }
+]
+
+const router = createRouter({ history: createWebHashHistory(), routes })
+
+router.beforeEach(to => {
+  if (!auth.token) loadAuth()
+  if (to.meta.public) {
+    return auth.token ? '/dashboard' : true
+  }
+  return auth.token ? true : { path: '/login', query: { redirect: to.fullPath } }
+})
+
+export default router

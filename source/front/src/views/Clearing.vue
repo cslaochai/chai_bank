@@ -1,0 +1,394 @@
+﻿<script setup>
+import { onMounted, reactive, ref, computed } from 'vue'
+import { ElMessage } from 'element-plus'
+import portalApi from '@/api/portal'
+import { money, time } from '@/lib/format'
+
+/** 报文类型字典。 */
+const TYPE_LABEL = {
+  'pacs.008': '客户汇款',
+  'pacs.002': '支付状态',
+  'camt.056': '退汇申请'
+}
+
+/** 清算状态字典。 */
+const STATUS_LABEL = {
+  PDNG: '处理中',
+  ACSC: '已清算',
+  RJCT: '已拒绝'
+}
+
+const participants = ref([])
+const messages = ref([])
+const form = reactive({
+  senderNo: 'PAY_CP01',
+  receiverNo: 'CHAI_CN',
+  amountYuan: '1000.00',
+  currency: 'CNY',
+  debtorName: '深圳市跨境电子商务有限公司',
+  debtorAccount: '6222000000000001',
+  creditorName: 'ChaiBank 境内法人',
+  creditorAccount: '6217000000000003',
+  valueDate: '',
+  remark: '跨境外贸货款'
+})
+const sending = ref(false)
+const lastSend = ref(null)
+
+const xmlView = reactive({ open: false, title: '', xml: '', related: [] })
+
+/** 轧差。 */
+const netting = reactive({ currency: 'CNY', bizDate: '', running: false, result: null })
+const batches = ref([])
+const batchItems = ref([])
+
+const amountMinor = computed(() => Math.round(Number(form.amountYuan || 0) * 100))
+
+async function loadParticipants() {
+  participants.value = await portalApi.participants()
+}
+
+async function loadMessages() {
+  messages.value = await portalApi.clearingMessages(30)
+}
+
+async function submit() {
+  if (!amountMinor.value || amountMinor.value <= 0) {
+    ElMessage.warning('金额要大于 0')
+    return
+  }
+  sending.value = true
+  try {
+    lastSend.value = await portalApi.submitClearing({
+      senderNo: form.senderNo,
+      receiverNo: form.receiverNo,
+      amountMinor: amountMinor.value,
+      currency: form.currency,
+      debtorName: form.debtorName,
+      debtorAccount: form.debtorAccount,
+      creditorName: form.creditorName,
+      creditorAccount: form.creditorAccount,
+      valueDate: form.valueDate || null,
+      remark: form.remark
+    })
+    ElMessage.success(
+      `pacs.008 ${lastSend.value.message.msgId} 受理 ${lastSend.value.message.status}，回执 ${lastSend.value.ack.status}`
+    )
+    await loadMessages()
+  } finally {
+    sending.value = false
+  }
+}
+
+async function viewXml(row) {
+  const detail = await portalApi.clearingMessage(row.msgId)
+  xmlView.title = `${detail.msgType} · ${detail.msgId}`
+  xmlView.xml = detail.payload
+  xmlView.related = await portalApi.clearingRelated(row.msgId)
+  xmlView.open = true
+}
+
+async function requestReturn(row) {
+  const msg = await portalApi.returnClearing(row.msgId, 'AC04')
+  ElMessage.success(`已发 camt.056 ${msg.msgId}，原报文置为已拒绝`)
+  await loadMessages()
+}
+
+function copy(text) {
+  navigator.clipboard?.writeText(text || '')
+  ElMessage.success('已复制')
+}
+
+async function runNetting() {
+  netting.running = true
+  try {
+    netting.result = await portalApi.runNetting({
+      currency: netting.currency,
+      bizDate: netting.bizDate || undefined
+    })
+    ElMessage.success(
+      `批次 ${netting.result.batch.batchNo}：${netting.result.batch.txnCount} 笔，净额合计 ${money(
+        netting.result.batch.netAmountMinor
+      )}`
+    )
+    await loadBatches()
+    await selectBatch(netting.result.batch.batchNo)
+  } finally {
+    netting.running = false
+  }
+}
+
+async function loadBatches() {
+  batches.value = await portalApi.nettingBatches(20)
+}
+
+async function selectBatch(batchNo) {
+  batchItems.value = await portalApi.nettingItems(batchNo)
+}
+
+async function settle(batchNo) {
+  const b = await portalApi.settleNetting(batchNo)
+  ElMessage.success(`批次 ${b.batchNo} 已结算`)
+  await loadBatches()
+  await selectBatch(batchNo)
+}
+
+onMounted(async () => {
+  await loadParticipants()
+  await loadMessages()
+  await loadBatches()
+  if (batches.value.length) {
+    await selectBatch(batches.value[0].batchNo)
+  }
+})
+</script>
+
+<template>
+  <div>
+    <div class="page-head">
+      <div>
+        <h2>跨境清算</h2>
+        <div class="sub">
+          ISO 20022 报文清算：日间逐笔 pacs.008，状态回 pacs.002，日终按成员多边轧差只结差额
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">发起跨境汇款（pacs.008）</div>
+      <div class="grid">
+        <label>
+          <span>付款行</span>
+          <el-select v-model="form.senderNo" filterable>
+            <el-option
+              v-for="p in participants"
+              :key="p.participantNo"
+              :label="`${p.name}（${p.participantNo}）`"
+              :value="p.participantNo"
+            />
+          </el-select>
+        </label>
+        <label>
+          <span>收款行</span>
+          <el-select v-model="form.receiverNo" filterable>
+            <el-option
+              v-for="p in participants"
+              :key="p.participantNo"
+              :label="`${p.name}（${p.participantNo}）`"
+              :value="p.participantNo"
+            />
+          </el-select>
+        </label>
+        <label>
+          <span>金额（元）</span>
+          <el-input v-model="form.amountYuan" />
+        </label>
+        <label>
+          <span>币种</span>
+          <el-select v-model="form.currency">
+            <el-option v-for="c in ['CNY', 'USD']" :key="c" :label="c" :value="c" />
+          </el-select>
+        </label>
+        <label>
+          <span>付款人</span>
+          <el-input v-model="form.debtorName" />
+        </label>
+        <label>
+          <span>付款账号</span>
+          <el-input v-model="form.debtorAccount" />
+        </label>
+        <label>
+          <span>收款人</span>
+          <el-input v-model="form.creditorName" />
+        </label>
+        <label>
+          <span>收款账号</span>
+          <el-input v-model="form.creditorAccount" />
+        </label>
+        <label>
+          <span>附言</span>
+          <el-input v-model="form.remark" />
+        </label>
+      </div>
+      <div class="row" style="margin-top: 12px">
+        <el-button type="primary" :loading="sending" @click="submit">发送报文</el-button>
+        <span class="muted">
+          收款账号以 999 结尾会被清算机构拒绝（AC04），用来演示拒绝路径
+        </span>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">报文流水</div>
+      <el-table :data="messages" size="small">
+        <el-table-column prop="msgId" label="报文号" width="230" />
+        <el-table-column label="类型" width="110">
+          <template #default="{ row }">
+            <span class="type">{{ TYPE_LABEL[row.msgType] || row.msgType }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="路径" width="190">
+          <template #default="{ row }">{{ row.senderNo }} → {{ row.receiverNo }}</template>
+        </el-table-column>
+        <el-table-column label="金额" width="140">
+          <template #default="{ row }">{{ money(row.amountMinor) }}</template>
+        </el-table-column>
+        <el-table-column prop="currency" label="币种" width="70" />
+        <el-table-column label="状态" width="100">
+          <template #default="{ row }">
+            <el-tag size="small" :type="row.status === 'ACSC' ? 'success' : row.status === 'RJCT' ? 'danger' : 'warning'">
+              {{ STATUS_LABEL[row.status] || row.status }}
+            </el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column prop="mac" label="MAC" width="140" />
+        <el-table-column label="时间" width="160">
+          <template #default="{ row }">{{ time(row.createdAt) }}</template>
+        </el-table-column>
+        <el-table-column label="操作" width="150">
+          <template #default="{ row }">
+            <el-button link type="primary" @click="viewXml(row)">全文</el-button>
+            <el-button
+              v-if="row.msgType === 'pacs.008' && row.status === 'ACSC'"
+              link
+              type="danger"
+              @click="requestReturn(row)"
+            >
+              退汇
+            </el-button>
+          </template>
+        </el-table-column>
+      </el-table>
+    </div>
+
+    <div class="card">
+      <div class="row">
+        <span class="card-title" style="margin: 0">多边净额轧差</span>
+        <el-select v-model="netting.currency" style="width: 110px">
+          <el-option v-for="c in ['CNY', 'USD']" :key="c" :label="c" :value="c" />
+        </el-select>
+        <el-date-picker
+          v-model="netting.bizDate"
+          type="date"
+          value-format="YYYY-MM-DD"
+          placeholder="清算日，默认今天"
+          style="width: 190px"
+        />
+        <el-button type="primary" :loading="netting.running" @click="runNetting">跑轧差</el-button>
+        <span class="muted">只取当日已清算的 pacs.008，成员净额之和必须为零</span>
+      </div>
+
+      <el-table :data="batches" size="small" style="margin-top: 12px" highlight-current-row @row-click="r => selectBatch(r.batchNo)">
+        <el-table-column prop="batchNo" label="批次号" width="230" />
+        <el-table-column prop="bizDate" label="清算日" width="120" />
+        <el-table-column prop="currency" label="币种" width="70" />
+        <el-table-column prop="txnCount" label="笔数" width="70" />
+        <el-table-column prop="participantCount" label="成员" width="70" />
+        <el-table-column label="贷记总额" width="150">
+          <template #default="{ row }">{{ money(row.grossCreditMinor) }}</template>
+        </el-table-column>
+        <el-table-column label="净额合计" width="150">
+          <template #default="{ row }">{{ money(row.netAmountMinor) }}</template>
+        </el-table-column>
+        <el-table-column label="状态" width="110">
+          <template #default="{ row }">
+            <el-tag size="small" :type="row.status === 'SETTLED' ? 'success' : 'warning'">
+              {{ row.status === 'SETTLED' ? '已结算' : '已轧差' }}
+            </el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column label="操作" width="100">
+          <template #default="{ row }">
+            <el-button v-if="row.status !== 'SETTLED'" link type="primary" @click.stop="settle(row.batchNo)">
+              确认结算
+            </el-button>
+          </template>
+        </el-table-column>
+      </el-table>
+
+      <el-table v-if="batchItems.length" :data="batchItems" size="small" style="margin-top: 10px">
+        <el-table-column prop="participantNo" label="成员机构" width="130" />
+        <el-table-column prop="participantName" label="机构名称" min-width="180" />
+        <el-table-column label="应收" width="140">
+          <template #default="{ row }">{{ money(row.creditMinor) }}</template>
+        </el-table-column>
+        <el-table-column label="应付" width="140">
+          <template #default="{ row }">{{ money(row.debitMinor) }}</template>
+        </el-table-column>
+        <el-table-column label="净额" width="150">
+          <template #default="{ row }">
+            <b :class="row.netMinor >= 0 ? 'ok' : 'bad'">{{ money(row.netMinor) }}</b>
+          </template>
+        </el-table-column>
+        <el-table-column label="方向" width="90">
+          <template #default="{ row }">
+            {{ row.direction === 'RECEIVE' ? '净收' : row.direction === 'PAY' ? '净付' : '平' }}
+          </template>
+        </el-table-column>
+        <el-table-column prop="settleAccountNo" label="清算账户" width="180" />
+        <el-table-column prop="status" label="状态" width="100" />
+      </el-table>
+    </div>
+
+    <el-dialog v-model="xmlView.open" :title="xmlView.title" width="900px">
+      <pre class="filebox">{{ xmlView.xml }}</pre>
+      <div v-if="xmlView.related.length" class="muted" style="margin: 10px 0 6px">
+        派生报文（回执 / 退汇）：{{ xmlView.related.map(r => `${r.msgType} ${r.msgId} ${r.status}`).join('；') }}
+      </div>
+      <template #footer>
+        <el-button @click="copy(xmlView.xml)">复制全文</el-button>
+        <el-button type="primary" @click="xmlView.open = false">关闭</el-button>
+      </template>
+    </el-dialog>
+  </div>
+</template>
+
+<style scoped>
+.grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px 16px;
+}
+
+.grid label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.grid label span {
+  font-size: 12px;
+  color: #6b8199;
+}
+
+.card-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: #0b4f8a;
+  margin-bottom: 10px;
+}
+
+.type {
+  color: #23527c;
+}
+
+.ok {
+  color: #1f7a4d;
+}
+
+.bad {
+  color: #c0392b;
+}
+
+.filebox {
+  max-height: 460px;
+  overflow: auto;
+  background: #0d2233;
+  color: #cfe6ff;
+  border-radius: 8px;
+  padding: 12px;
+  font-family: 'JetBrains Mono', Consolas, monospace;
+  font-size: 12px;
+  line-height: 1.7;
+}
+</style>

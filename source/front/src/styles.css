@@ -1,0 +1,227 @@
+/* ============================================================
+   CS Bank 企业网银 —— 视觉令牌与 ChaiPay 运营台同一套
+   主色 #1269B5 / 顶栏 #0B4F8A / 侧栏 #0A3D6B / 底色 #F2F7FB
+   ============================================================ */
+:root {
+  --el-color-primary: #1269b5;
+  --el-color-primary-light-3: #4a92c9;
+  --el-color-primary-light-5: #79abdb;
+  --el-color-primary-light-7: #a7c5ec;
+  --el-color-primary-light-8: #bcd3f2;
+  --el-color-primary-light-9: #e8f1fa;
+  --el-color-primary-dark-2: #0e528f;
+
+  --his-primary: #1269b5;
+  --his-primary-deep: #0b4f8a;
+  --his-bg: #f2f7fb;
+  --his-card-border: #e3ecf5;
+  --his-shadow-sm: 0 1px 3px rgba(11, 79, 138, 0.06), 0 1px 2px rgba(11, 79, 138, 0.04);
+  --his-shadow-md: 0 4px 14px rgba(11, 79, 138, 0.08), 0 2px 4px rgba(11, 79, 138, 0.04);
+  --his-radius: 10px;
+  --his-header-bg: var(--his-primary-deep);
+  --his-sidebar-bg: #0a3d6b;
+  --his-header-h: 64px;
+  --his-sidebar-w: 232px;
+  --his-text: #1b2a3a;
+  --his-muted: #64808f;
+  --his-line: #e3ecf5;
+  --his-ok: #12915f;
+  --his-warn: #d97706;
+  --his-bad: #d92d20;
+
+  --el-border-radius-base: 6px;
+  --el-border-radius-small: 4px;
+}
+
+* { box-sizing: border-box; }
+
+html, body, #app { height: 100%; margin: 0; }
+
+body {
+  background: var(--his-bg);
+  color: var(--his-text);
+  font-family: 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', ui-sans-serif, system-ui,
+    -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif;
+  font-size: 14px;
+  -webkit-font-smoothing: antialiased;
+}
+
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: #c3d6e8; border-radius: 4px; }
+::-webkit-scrollbar-thumb:hover { background: #9fbedb; }
+
+/* ---------- 外壳 ---------- */
+.shell { display: flex; height: 100%; }
+
+.sidebar {
+  width: var(--his-sidebar-w);
+  flex: 0 0 var(--his-sidebar-w);
+  background: var(--his-sidebar-bg);
+  color: #d7e6f5;
+  display: flex;
+  flex-direction: column;
+}
+
+.brand {
+  height: var(--his-header-h);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 18px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.brand-mark {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  background: #fff;
+  color: var(--his-primary-deep);
+  font-weight: 700;
+  display: grid;
+  place-items: center;
+  font-size: 13px;
+  letter-spacing: 0.5px;
+}
+
+.brand-name { font-size: 15px; font-weight: 600; color: #fff; letter-spacing: 0.5px; }
+.brand-sub { font-size: 11px; color: #8fb4d4; margin-top: 2px; }
+
+.nav { padding: 10px 8px; flex: 1; overflow-y: auto; }
+.nav-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 42px;
+  padding: 0 12px;
+  margin-bottom: 4px;
+  border-radius: 8px;
+  color: #cfe2f2;
+  cursor: pointer;
+  font-size: 14px;
+  text-decoration: none;
+}
+.nav-item:hover { background: rgba(255, 255, 255, 0.08); color: #fff; }
+.nav-item.active { background: var(--his-primary); color: #fff; font-weight: 600; }
+
+.sidebar-foot {
+  padding: 12px 16px;
+  font-size: 11px;
+  color: #7ea6c8;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+
+.topbar {
+  height: var(--his-header-h);
+  background: var(--his-header-bg);
+  color: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 22px;
+  box-shadow: var(--his-shadow-sm);
+}
+
+.topbar-title { font-size: 16px; font-weight: 600; letter-spacing: 0.5px; }
+.topbar-left { display: flex; align-items: baseline; gap: 12px; }
+.topbar-env { font-size: 12px; color: #9fc2e0; }
+
+.topbar-right { display: flex; align-items: center; gap: 18px; font-size: 13px; }
+.topbar-user { display: flex; align-items: center; gap: 8px; }
+.avatar {
+  width: 28px; height: 28px; border-radius: 50%;
+  background: rgba(255, 255, 255, 0.18);
+  display: grid; place-items: center; font-size: 12px;
+}
+.topbar-link { color: #cfe2f2; cursor: pointer; }
+.topbar-link:hover { color: #fff; }
+
+.content { flex: 1; overflow-y: auto; padding: 18px 22px 28px; }
+
+/* ---------- 页面通用 ---------- */
+.page-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 14px;
+}
+.page-head h2 { margin: 0; font-size: 18px; font-weight: 600; }
+.page-head .sub { margin-top: 4px; font-size: 12px; color: var(--his-muted); }
+
+.card {
+  background: #fff;
+  border: 1px solid var(--his-card-border);
+  border-radius: var(--his-radius);
+  box-shadow: var(--his-shadow-sm);
+  padding: 16px 18px;
+}
+
+.stat-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+.stat {
+  background: #fff;
+  border: 1px solid var(--his-card-border);
+  border-radius: var(--his-radius);
+  box-shadow: var(--his-shadow-sm);
+  padding: 16px 18px;
+}
+.stat-label { font-size: 12px; color: var(--his-muted); }
+.stat-value { margin-top: 8px; font-size: 24px; font-weight: 600; letter-spacing: -0.2px; }
+.stat-value small { font-size: 13px; font-weight: 400; color: var(--his-muted); margin-left: 4px; }
+.stat-foot { margin-top: 6px; font-size: 12px; color: var(--his-muted); }
+
+.money { font-variant-numeric: tabular-nums; }
+.money-in { color: var(--his-ok); }
+.money-out { color: var(--his-bad); }
+.hint { font-size: 12px; color: var(--his-muted); }
+.mt-3 { margin-top: 12px; }
+.mt-4 { margin-top: 16px; }
+.row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.spacer { flex: 1; }
+
+/* ---------- 登录 ---------- */
+.login-wrap {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  background:
+    radial-gradient(900px 480px at 15% 0%, #164e7e 0%, transparent 60%),
+    linear-gradient(140deg, #0a3d6b 0%, #0b4f8a 55%, #1269b5 100%);
+  padding: 24px;
+}
+.login-card {
+  width: 880px;
+  max-width: 100%;
+  display: grid;
+  grid-template-columns: 1.05fr 1fr;
+  background: #fff;
+  border-radius: 14px;
+  overflow: hidden;
+  box-shadow: 0 24px 60px rgba(5, 30, 55, 0.35);
+}
+.login-brand {
+  background: linear-gradient(160deg, #0b4f8a, #1269b5 70%);
+  color: #fff;
+  padding: 36px 34px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+.login-brand h1 { margin: 0; font-size: 26px; letter-spacing: 1px; }
+.login-brand p { color: #cfe2f2; font-size: 13px; line-height: 1.9; margin: 14px 0 0; }
+.login-brand .seal { font-size: 12px; color: #a8c9e4; }
+.login-form { padding: 38px 36px; }
+.login-form h2 { margin: 0 0 6px; font-size: 20px; }
+.login-form .sub { color: var(--his-muted); font-size: 12px; margin-bottom: 22px; }
+.login-tip {
+  margin-top: 14px;
+  padding: 10px 12px;
+  background: #f2f7fb;
+  border: 1px dashed #cfdfee;
+  border-radius: 8px;
+  font-size: 12px;
+  color: var(--his-muted);
+  line-height: 1.7;
+}

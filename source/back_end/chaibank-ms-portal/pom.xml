@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+
+  <parent>
+    <groupId>com.csb</groupId>
+    <artifactId>chaibank-parent</artifactId>
+    <version>1.0.0</version>
+  </parent>
+
+  <artifactId>chaibank-ms-portal</artifactId>
+  <name>chaibank-ms-portal</name>
+  <description>网银与机机接口：登录令牌、门户聚合、银行对外 API</description>
+
+  <dependencies>
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-web</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-validation</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.csb</groupId>
+      <artifactId>chaibank-core-common</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.csb</groupId>
+      <artifactId>chaibank-ms-org</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.csb</groupId>
+      <artifactId>chaibank-ms-account</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.csb</groupId>
+      <artifactId>chaibank-ms-acquiring</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.csb</groupId>
+      <artifactId>chaibank-ms-statement</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.csb</groupId>
+      <artifactId>chaibank-ms-transfer</artifactId>
+    </dependency>
+  </dependencies>
+
+</project>

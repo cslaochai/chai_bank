@@ -1,0 +1,91 @@
+<script setup>
+import { computed, onMounted } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { ElMessageBox } from 'element-plus'
+import { Coin, Connection, CreditCard, Document, Key, Money, Notebook, Promotion, SwitchButton, TrendCharts, UserFilled } from '@element-plus/icons-vue'
+import { auth, clearAuth, loadAuth } from '@/lib/auth'
+
+const route = useRoute()
+const router = useRouter()
+
+const isPublic = computed(() => route.meta?.public === true)
+const title = computed(() => route.meta?.title || '企业网银')
+const user = computed(() => auth.user || {})
+const initial = computed(() => (user.value.realName || user.value.username || 'U').slice(0, 1))
+
+const navs = [
+  { path: '/dashboard', label: '首页总览', icon: TrendCharts },
+  { path: '/accounts', label: '账户与流水', icon: Coin },
+  { path: '/payouts', label: '出款业务', icon: Money },
+  { path: '/statements', label: '对账单', icon: Document },
+  { path: '/ledger', label: '记账分录', icon: Notebook },
+  { path: '/authorizations', label: '卡授权监控', icon: CreditCard },
+  { path: '/network', label: '网络与清算', icon: Connection },
+  { path: '/clearing', label: '跨境清算', icon: Promotion },
+  { path: '/partner-keys', label: '接口密钥', icon: Key }
+]
+
+onMounted(() => loadAuth())
+
+async function logout() {
+  await ElMessageBox.confirm('确认退出登录？', '提示', { type: 'warning' })
+  clearAuth()
+  router.push('/login')
+}
+</script>
+
+<template>
+  <div v-if="isPublic">
+    <router-view />
+  </div>
+
+  <div v-else class="shell">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-mark">CB</div>
+        <div>
+          <div class="brand-name">ChaiBank</div>
+          <div class="brand-sub">企业网银 · 资金作业</div>
+        </div>
+      </div>
+
+      <nav class="nav">
+        <router-link
+          v-for="n in navs"
+          :key="n.path"
+          :to="n.path"
+          class="nav-item"
+          :class="{ active: route.path === n.path }"
+        >
+          <el-icon><component :is="n.icon" /></el-icon>
+          <span>{{ n.label }}</span>
+        </router-link>
+      </nav>
+
+      <div class="sidebar-foot">ChaiBank · 资金清算与账户服务</div>
+    </aside>
+
+    <div class="main">
+      <header class="topbar">
+        <div class="topbar-left">
+          <span class="topbar-title">{{ title }}</span>
+          <span class="topbar-env">资金作业平台</span>
+        </div>
+        <div class="topbar-right">
+          <div class="topbar-user">
+            <div class="avatar"><el-icon><UserFilled /></el-icon></div>
+            <span>{{ user.realName || user.username || '未登录' }}</span>
+            <span class="topbar-env">{{ user.dept || '' }}</span>
+          </div>
+          <span class="topbar-link" @click="logout">
+            <el-icon style="vertical-align: -2px; margin-right: 4px"><SwitchButton /></el-icon>退出
+          </span>
+        </div>
+      </header>
+
+      <main class="content">
+        <router-view />
+      </main>
+    </div>
+  </div>
+</template>

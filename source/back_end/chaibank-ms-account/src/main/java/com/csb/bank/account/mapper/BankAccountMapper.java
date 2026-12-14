@@ -1,0 +1,24 @@
+package com.csb.bank.account.mapper;
+
+import com.baomidou.mybatisplus.core.mapper.BaseMapper;
+import com.csb.bank.account.entity.BankAccount;
+import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Param;
+import org.apache.ibatis.annotations.Update;
+
+/** 账户 Mapper，动账走原子 SQL，避免读改写丢更新。 */
+@Mapper
+public interface BankAccountMapper extends BaseMapper<BankAccount> {
+
+    /** 加减余额（delta 为负即扣减），原子执行。 */
+    @Update("update bank_account set balance_minor = balance_minor + #{delta}, "
+            + "available_minor = available_minor + #{delta}, updated_at = now() "
+            + "where account_no = #{accountNo} and status = 'ACTIVE'")
+    int addBalance(@Param("accountNo") String accountNo, @Param("delta") long delta);
+
+    /** 余额充足才扣减，返回 0 表示可用余额不足或账户不可用。 */
+    @Update("update bank_account set balance_minor = balance_minor - #{amount}, "
+            + "available_minor = available_minor - #{amount}, updated_at = now() "
+            + "where account_no = #{accountNo} and status = 'ACTIVE' and available_minor >= #{amount}")
+    int debitIfEnough(@Param("accountNo") String accountNo, @Param("amount") long amount);
+}

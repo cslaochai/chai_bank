@@ -1,0 +1,361 @@
+package com.csb.bank.transfer.clearing.service;
+
+import com.csb.bank.common.BizException;
+import com.csb.bank.common.IdGen;
+import com.csb.bank.transfer.clearing.dto.ClearingMessageDTO;
+import com.csb.bank.transfer.clearing.entity.BankClearingMessage;
+import com.csb.bank.transfer.clearing.entity.BankParticipant;
+import com.csb.bank.transfer.clearing.repository.BankClearingMessageRepository;
+import com.csb.bank.transfer.clearing.repository.BankParticipantRepository;
+import com.csb.bank.transfer.clearing.vo.ClearingSendVO;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
+import java.nio.charset.StandardCharsets;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.HexFormat;
+import java.util.List;
+
+/**
+ * 跨境清算报文域：按 ISO 20022 组 pacs.008 客户汇款，清算机构回 pacs.002 状态，退汇走 camt.056。
+ *
+ * <p>卡基清算（ISO 8583）解决的是卡交易授权与卡组织清算，跨境大额/小额汇款走的是报文清算，
+ * 两者在行内是两套入口，这里补齐后者：报文全文落库、按 HMAC 做鉴别码、状态机只有
+ * PDNG → ACSC / RJCT 三条边。
+ */
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class ClearingMessageService {
+
+    /** 报文类型。 */
+    private static final String PAC_008 = "pacs.008";
+    private static final String PAC_002 = "pacs.002";
+    private static final String CAMT_056 = "camt.056";
+
+    private static final DateTimeFormatter CRE_DT = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss");
+
+    private final BankParticipantRepository participants;
+    private final BankClearingMessageRepository messages;
+
+    /** 报文鉴别码密钥，演示明文，生产放 HSM。 */
+    @Value("${chaibank.clearing.mac-key:0123456789ABCDEF0123456789ABCDEF}")
+    private String macKey;
+
+    /** 清算系统标识：境内 CIPS、境外 SWIFT。 */
+    @Value("${chaibank.clearing.system:CIPS}")
+    private String clearingSystem;
+
+    /** 成员机构清单。 */
+    public List<BankParticipant> participants() {
+        return participants.listAll();
+    }
+
+    /** 最近报文。 */
+    public List<BankClearingMessage> latest(int limit) {
+        return messages.latest(Math.min(Math.max(limit, 1), 200));
+    }
+
+    /** 报文详情（含全文）。 */
+    public BankClearingMessage require(String msgId) {
+        return messages.findByMsgId(msgId).orElseThrow(() -> new BizException("报文不存在：" + msgId));
+    }
+
+    /** 某报文派生的回执与退汇报文。 */
+    public List<BankClearingMessage> related(String msgId) {
+        return messages.listByRef(msgId);
+    }
+
+    /**
+     * 发起一笔客户汇款：组 pacs.008，校验成员与币种，落报文并模拟清算机构回执。
+     *
+     * @param dto 汇款要素
+     * @return 报文、回执与全文
+     */
+    @Transactional
+    public ClearingSendVO submit(ClearingMessageDTO dto) {
+        long start = System.currentTimeMillis();
+        BankParticipant sender = requireParticipant(dto.senderNo(), "付款行");
+        BankParticipant receiver = requireParticipant(dto.receiverNo(), "收款行");
+        if (sender.getParticipantNo().equals(receiver.getParticipantNo())) {
+            throw new BizException("付款行与收款行不能是同一家成员机构");
+        }
+        if (dto.amountMinor() == null || dto.amountMinor() <= 0) {
+            throw new BizException("汇款金额必须大于 0");
+        }
+        String currency = dto.currency() == null || dto.currency().isBlank()
+                ? sender.getCurrency() : dto.currency().toUpperCase();
+        if (!currency.equals(sender.getCurrency())) {
+            throw new BizException("付款行 " + sender.getParticipantNo() + " 的清算币种为 "
+                    + sender.getCurrency() + "，不接受 " + currency);
+        }
+        LocalDate valueDate = dto.valueDate() == null ? LocalDate.now() : dto.valueDate();
+        String remark = dto.remark() == null ? "" : dto.remark();
+
+        String msgId = IdGen.next("PAC");
+        String bizMsgId = IdGen.next("E2E");
+        String xml = pacs008Xml(msgId, bizMsgId, sender, receiver, dto, currency, valueDate, remark);
+        String mac = mac(xml);
+
+        BankClearingMessage msg = new BankClearingMessage();
+        msg.setMsgId(msgId);
+        msg.setBizMsgId(bizMsgId);
+        msg.setMsgType(PAC_008);
+        msg.setSenderNo(sender.getParticipantNo());
+        msg.setSenderBic(sender.getBic());
+        msg.setReceiverNo(receiver.getParticipantNo());
+        msg.setReceiverBic(receiver.getBic());
+        msg.setAmountMinor(dto.amountMinor());
+        msg.setCurrency(currency);
+        msg.setDebtorName(dto.debtorName());
+        msg.setDebtorAccount(dto.debtorAccount());
+        msg.setCreditorName(dto.creditorName());
+        msg.setCreditorAccount(dto.creditorAccount());
+        msg.setValueDate(valueDate);
+        msg.setChargeBearer("SLEV");
+        msg.setPayload(xml);
+        msg.setMac(mac);
+        msg.setStatus("PDNG");
+        msg.setCreatedAt(LocalDateTime.now());
+        msg.setUpdatedAt(LocalDateTime.now());
+
+        // 清算机构受理：收款账号以 999 结尾视为账户不存在，直接拒绝，其余当日清算成功
+        boolean reject = dto.creditorAccount() != null && dto.creditorAccount().endsWith("999");
+        if (reject) {
+            msg.setStatus("RJCT");
+            msg.setRejectCode("AC04");
+            msg.setRejectReason("收款账户不存在或已销户");
+        } else {
+            msg.setStatus("ACSC");
+        }
+        messages.save(msg);
+
+        BankClearingMessage ack = buildAck(msg, reject ? "RJCT" : "ACSC",
+                reject ? "AC04" : null, reject ? "收款账户不存在或已销户" : null);
+        messages.save(ack);
+
+        log.info("跨境汇款 {} {} {} {} -> {}, 状态 {}", msgId, currency,
+                dto.amountMinor(), sender.getParticipantNo(), receiver.getParticipantNo(), msg.getStatus());
+        return new ClearingSendVO(msg, ack, messages.listByRef(msgId), xml, mac,
+                System.currentTimeMillis() - start);
+    }
+
+    /**
+     * 退汇：对已清算的报文发起 camt.056，报文置为 RJCT。
+     *
+     * @param msgId      原 pacs.008 报文号
+     * @param reasonCode 退汇原因码，默认 AC04
+     * @return 退汇报文
+     */
+    @Transactional
+    public BankClearingMessage requestReturn(String msgId, String reasonCode) {
+        BankClearingMessage origin = require(msgId);
+        if (!PAC_008.equals(origin.getMsgType())) {
+            throw new BizException("只有客户汇款报文可以退汇，当前类型：" + origin.getMsgType());
+        }
+        if (!"ACSC".equals(origin.getStatus())) {
+            throw new BizException("报文当前状态不可退汇：" + origin.getStatus());
+        }
+        String code = reasonCode == null || reasonCode.isBlank() ? "AC04" : reasonCode.toUpperCase();
+        String msgIdNew = IdGen.next("CAMT");
+        String xml = camt056Xml(msgIdNew, origin, code);
+
+        BankClearingMessage cxl = new BankClearingMessage();
+        cxl.setMsgId(msgIdNew);
+        cxl.setBizMsgId(origin.getBizMsgId());
+        cxl.setMsgType(CAMT_056);
+        cxl.setSenderNo(origin.getReceiverNo());
+        cxl.setSenderBic(origin.getReceiverBic());
+        cxl.setReceiverNo(origin.getSenderNo());
+        cxl.setReceiverBic(origin.getSenderBic());
+        cxl.setAmountMinor(origin.getAmountMinor());
+        cxl.setCurrency(origin.getCurrency());
+        cxl.setDebtorName(origin.getDebtorName());
+        cxl.setDebtorAccount(origin.getDebtorAccount());
+        cxl.setCreditorName(origin.getCreditorName());
+        cxl.setCreditorAccount(origin.getCreditorAccount());
+        cxl.setValueDate(origin.getValueDate());
+        cxl.setChargeBearer(origin.getChargeBearer());
+        cxl.setStatus("ACSC");
+        cxl.setRefMsgId(origin.getMsgId());
+        cxl.setRejectCode(code);
+        cxl.setRejectReason(returnReason(code));
+        cxl.setPayload(xml);
+        cxl.setMac(mac(xml));
+        cxl.setCreatedAt(LocalDateTime.now());
+        cxl.setUpdatedAt(LocalDateTime.now());
+        messages.save(cxl);
+
+        origin.setStatus("RJCT");
+        origin.setRejectCode(code);
+        origin.setRejectReason("退汇：" + returnReason(code));
+        origin.setUpdatedAt(LocalDateTime.now());
+        messages.updateById(origin);
+        log.info("跨境退汇 {} 关联 {}", msgIdNew, msgId);
+        return cxl;
+    }
+
+    private BankParticipant requireParticipant(String no, String role) {
+        if (no == null || no.isBlank()) {
+            throw new BizException(role + "机构号不能为空");
+        }
+        BankParticipant p = participants.findByNo(no)
+                .orElseThrow(() -> new BizException(role + "不是清算成员：" + no));
+        if (!"ACTIVE".equals(p.getStatus())) {
+            throw new BizException(role + "状态异常：" + p.getStatus());
+        }
+        return p;
+    }
+
+    /** 组装 pacs.008 客户汇款报文。 */
+    private String pacs008Xml(String msgId, String bizMsgId, BankParticipant sender, BankParticipant receiver,
+                              ClearingMessageDTO dto, String currency, LocalDate valueDate, String remark) {
+        String amount = String.format("%.2f", dto.amountMinor() / 100.0);
+        return """
+                <?xml version="1.0" encoding="UTF-8"?>
+                <Document xmlns="urn:iso:std:iso:20022:tech:xsd:pacs.008.001.08">
+                  <FIToFICstmrCdtTrf>
+                    <GrpHdr>
+                      <MsgId>%s</MsgId>
+                      <CreDtTm>%s</CreDtTm>
+                      <NbOfTxs>1</NbOfTxs>
+                      <SttlmInf>
+                        <SttlmMtd>CLRG</SttlmMtd>
+                        <ClrSys><Cd>%s</Cd></ClrSys>
+                      </SttlmInf>
+                      <InstgAgt><FinInstnId><BICFI>%s</BICFI></FinInstnId></InstgAgt>
+                      <InstdAgt><FinInstnId><BICFI>%s</BICFI></FinInstnId></InstdAgt>
+                    </GrpHdr>
+                    <CdtTrfTxInf>
+                      <PmtId>
+                        <InstrId>%s</InstrId>
+                        <EndToEndId>%s</EndToEndId>
+                      </PmtId>
+                      <IntrBkSttlmAmt Ccy="%s">%s</IntrBkSttlmAmt>
+                      <IntrBkSttlmDt>%s</IntrBkSttlmDt>
+                      <ChrgBr>SLEV</ChrgBr>
+                      <Dbtr><Nm>%s</Nm></Dbtr>
+                      <DbtrAcct><Id><Othr><Id>%s</Id></Othr></Id></DbtrAcct>
+                      <DbtrAgt><FinInstnId><BICFI>%s</BICFI></FinInstnId></DbtrAgt>
+                      <CdtrAgt><FinInstnId><BICFI>%s</BICFI></FinInstnId></CdtrAgt>
+                      <Cdtr><Nm>%s</Nm></Cdtr>
+                      <CdtrAcct><Id><Othr><Id>%s</Id></Othr></Id></CdtrAcct>
+                      <RmtInf><Ustrd>%s</Ustrd></RmtInf>
+                    </CdtTrfTxInf>
+                  </FIToFICstmrCdtTrf>
+                </Document>
+                """.formatted(msgId, CRE_DT.format(LocalDateTime.now()), clearingSystem,
+                sender.getBic(), receiver.getBic(), bizMsgId, bizMsgId, currency, amount, valueDate,
+                safe(dto.debtorName()), safe(dto.debtorAccount()), sender.getBic(), receiver.getBic(),
+                safe(dto.creditorName()), safe(dto.creditorAccount()), remark);
+    }
+
+    /** 组装 pacs.002 支付状态报告。 */
+    private BankClearingMessage buildAck(BankClearingMessage origin, String status, String code, String reason) {
+        String msgId = IdGen.next("ACK");
+        String xml = """
+                <?xml version="1.0" encoding="UTF-8"?>
+                <Document xmlns="urn:iso:std:iso:20022:tech:xsd:pacs.002.001.10">
+                  <FIToFIPmtStsRpt>
+                    <GrpHdr>
+                      <MsgId>%s</MsgId>
+                      <CreDtTm>%s</CreDtTm>
+                    </GrpHdr>
+                    <TxInfAndSts>
+                      <OrgnlGrpInf><OrgnlMsgId>%s</OrgnlMsgId><OrgnlMsgNmId>pacs.008.001.08</OrgnlMsgNmId></OrgnlGrpInf>
+                      <OrgnlInstrId>%s</OrgnlInstrId>
+                      <TxSts>%s</TxSts>
+                      %s
+                    </TxInfAndSts>
+                  </FIToFIPmtStsRpt>
+                </Document>
+                """.formatted(msgId, CRE_DT.format(LocalDateTime.now()), origin.getMsgId(),
+                origin.getBizMsgId(), status,
+                code == null ? "" : "<StsRsnInf><Rsn><Cd>" + code + "</Cd></Rsn><AddtlInf>" + reason + "</AddtlInf></StsRsnInf>");
+
+        BankClearingMessage ack = new BankClearingMessage();
+        ack.setMsgId(msgId);
+        ack.setBizMsgId(origin.getBizMsgId());
+        ack.setMsgType(PAC_002);
+        ack.setSenderNo(origin.getReceiverNo());
+        ack.setSenderBic(origin.getReceiverBic());
+        ack.setReceiverNo(origin.getSenderNo());
+        ack.setReceiverBic(origin.getSenderBic());
+        ack.setAmountMinor(origin.getAmountMinor());
+        ack.setCurrency(origin.getCurrency());
+        ack.setValueDate(origin.getValueDate());
+        ack.setStatus(status);
+        ack.setRefMsgId(origin.getMsgId());
+        ack.setRejectCode(code);
+        ack.setRejectReason(reason);
+        ack.setPayload(xml);
+        ack.setMac(mac(xml));
+        ack.setCreatedAt(LocalDateTime.now());
+        ack.setUpdatedAt(LocalDateTime.now());
+        return ack;
+    }
+
+    /** 组装 camt.056 退汇申请。 */
+    private String camt056Xml(String msgId, BankClearingMessage origin, String code) {
+        return """
+                <?xml version="1.0" encoding="UTF-8"?>
+                <Document xmlns="urn:iso:std:iso:20022:tech:xsd:camt.056.001.08">
+                  <FIToFIPmtCxlReq>
+                    <Assgnmt>
+                      <Id>%s</Id>
+                      <CreDtTm>%s</CreDtTm>
+                      <Assgnr><Agt><FinInstnId><BICFI>%s</BICFI></FinInstnId></Agt></Assgnr>
+                      <Assgne><Agt><FinInstnId><BICFI>%s</BICFI></FinInstnId></Agt></Assgne>
+                    </Assgnmt>
+                    <Undrlyg>
+                      <TxInf>
+                        <OrgnlGrpInf><OrgnlMsgId>%s</OrgnlMsgId><OrgnlMsgNmId>pacs.008.001.08</OrgnlMsgNmId></OrgnlGrpInf>
+                        <OrgnlInstrId>%s</OrgnlInstrId>
+                        <CxlRsnInf><Rsn><Cd>%s</Cd></Rsn><AddtlInf>%s</AddtlInf></CxlRsnInf>
+                      </TxInf>
+                    </Undrlyg>
+                  </FIToFIPmtCxlReq>
+                </Document>
+                """.formatted(msgId, CRE_DT.format(LocalDateTime.now()), origin.getReceiverBic(),
+                origin.getSenderBic(), origin.getMsgId(), origin.getBizMsgId(), code, returnReason(code));
+    }
+
+    /** HMAC-SHA256 取前 16 位十六进制作为报文鉴别码（演示口径，生产按清算机构规范做 MAC/签名）。 */
+    private String mac(String payload) {
+        try {
+            Mac mac = Mac.getInstance("HmacSHA256");
+            mac.init(new SecretKeySpec(macKey.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
+            byte[] raw = mac.doFinal(payload.getBytes(StandardCharsets.UTF_8));
+            return HexFormat.of().formatHex(raw).substring(0, 16).toUpperCase();
+        } catch (Exception e) {
+            throw new BizException("报文鉴别码计算失败：" + e.getMessage());
+        }
+    }
+
+    /** 退汇原因码字典（ISO 20022 ExternalStatusReason1Code 常用项）。 */
+    private String returnReason(String code) {
+        return switch (code) {
+            case "AC01" -> "账号格式不正确";
+            case "AC04" -> "账号已关闭";
+            case "AC06" -> "账户被冻结";
+            case "AM04" -> "余额不足";
+            case "BE01" -> "收款人信息与账户不符";
+            case "RC01" -> "银行标识错误";
+            default -> "退汇";
+        };
+    }
+
+    private String safe(String s) {
+        if (s == null) {
+            return "";
+        }
+        return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
+    }
+}
