@@ -1,82 +1,198 @@
-# ChaiBank
+<p align="center">
+  <img src="source/front/public/brand/logo.svg" alt="ChaiBank" width="72" height="72" />
+</p>
 
-银行侧仿真：备付金账户、出款、日终对账单、卡授权。给 ChaiPay 当"第三本账"用——平台记账、通道对账、银行实账。
+<h1 align="center">chai_bank</h1>
 
-独立工程，独立库 `chaibank`，独立端口 8096，不依赖也不改动 chaipay。
+<p align="center">银行端模拟系统，ChaiPay 支付平台的下游</p>
 
-一套系统里跑两家法人：**CSB-CN 境内行**（人民币，BIN 424242）与 **CSB-SG 境外行**（离岸，BIN 535353）。卡走哪家由 BIN 段决定，账户挂哪家用 `org_no` 区分，两家资金互不串用。
+<p align="center">
+  <img alt="Java" src="https://img.shields.io/badge/Java-21-orange.svg">
+  <img alt="Spring Boot" src="https://img.shields.io/badge/Spring%20Boot-3.3.6-6DB33F.svg">
+  <img alt="Vue" src="https://img.shields.io/badge/Vue-3.5-42B883.svg">
+  <img alt="MySQL" src="https://img.shields.io/badge/MySQL-8-4479A1.svg">
+  <img alt="MyBatis-Plus" src="https://img.shields.io/badge/MyBatis--Plus-3.5.7-red.svg">
+  <img alt="License" src="https://img.shields.io/badge/License-Private-lightgrey.svg">
+</p>
 
-## 工程结构
+<p align="center">
+  <a href="#项目简介">简介</a> ·
+  <a href="#功能模块">功能模块</a> ·
+  <a href="#技术栈">技术栈</a> ·
+  <a href="#系统架构">架构</a> ·
+  <a href="#目录结构">目录</a> ·
+  <a href="#快速开始">快速开始</a> ·
+  <a href="#配置说明">配置</a> ·
+  <a href="#已知限制">限制</a> ·
+  <a href="#联系与许可">联系</a>
+</p>
 
-与 ChaiPay 同构：父 pom 聚合，领域一个模块，启动壳一个模块。
+## 项目简介
+
+chai_bank 是一套银行端模拟系统，独立部署（端口 8096，独立库），不依赖也不改动 chaipay。ChaiPay 的清算入账、商户出款、卡授权请求都打到它这里，用来联调和演示一条完整的支付链路：平台下单 → 发卡行授权 → 3DS 验证 → 请款 → 清算入账 → 银行对账。
+
+一套系统里跑两家法人：`CSB-CN` 境内分行（人民币，BIN `424242`）与 `CSB-SG` 境外分行（离岸 USD，BIN `535353`）。卡走哪家由 BIN 决定，账户用 `org_no` 区分，两家资金不串用。
+
+| 维度 | 现状 |
+|---|---|
+| 后端 | 8 个 Maven 模块，单一可部署单元 |
+| 管理端 | 9 个页面 + 登录：总览、账户与流水、出款、对账单、记账分录、卡授权监控、网络与清算、跨境清算、接口密钥 |
+| 数据库 | MySQL 8，18 张表 / 10 个建表脚本，主键统一雪花号 |
+| 接口 | 网银面 `/api/portal/**`（Bearer 令牌）、机机面 `/api/bank/**`（合作方签名验签） |
+| 存量数据 | 2 家法人、6 个账户、6 家清算成员、1382 条记账分录、86 笔卡授权 |
+
+## 功能模块
+
+**账户与流水**：备付金户（人民币/美元）、结算资金池、营运户；余额与可用余额分开，每笔流水带记账后余额，能逐笔还原任意时点的账。
+
+**复式记账**：一条流水生成借贷两腿分录，资产科目「存放同业款项」对负债科目「单位活期存款」，另提供科目试算平衡表和借贷合计，用于验证是否平账。
+
+**出款**：受理即扣账（同时减余额与可用、写 DEBIT 流水），受理 2 秒转处理中、6 秒出终态；退汇反向入账并写 `PAYOUT_RETURN` 流水。退汇规则确定性可回归：收款账号尾号 `99` → R01 账户不存在，金额能被 97 整除 → R02 收款行退回。
+
+**对账单与对账文件**：日终对账单按期初加当日借贷重算，期初取该日之前最后一笔流水的记账后余额，同账户同日重复生成即覆盖；对账文件给 ChaiPay 下载比对。
+
+**卡授权与 3DS**：ISO 8583 授权请求，按 BIN 路由法人，确定性应答（卡尾 `0000`→14、`0002`→51、`0005`→05、`0091`→91，超单笔 5000 元→61）；电商交易 ≥1000 元或境外法人一律转 3DS 挑战，认证通过后回填原授权号，不重发授权。支持预授权、请款、撤销。
+
+**网络管理（ISO 8583）**：0800/0810 组包与解包，DE64 MAC 走 ISO 9797-1 算法 3，管理码覆盖签约 `001001`、回声 `001301`、密钥交换 `001161`、签退 `001201`；MAC 复算按「解包剔除 DE64 后重打」口径，改一位即失败。
+
+**VSS 清算文件**：按法人 + 币种 + 业务日生成三段式清算文件（`HDR` / `TC05` 明细 / `TRL`），带笔数、借贷合计、净额与校验值，同口径重复生成覆盖重算。
+
+**跨境清算报文（ISO 20022）**：`pacs.008` 客户汇款 → 自动回 `pacs.002` 状态 → `camt.056` 退汇，报文全文落库、HMAC 鉴别码、状态机 `PDNG → ACSC / RJCT`；拒绝与退汇带原因码（AC01/AC04/AM04/BE01…）。
+
+**多边净额轧差**：日终按清算日 + 币种把已清算报文按成员拆成应收/应付，压成净额；全体净额之和必须为零，不为零直接拒绝出批次；批次可确认结算。
+
+**签名与密钥**：银行响应统一用 ECDSA P-256 私钥签名，公钥通过 `/api/bank/signing-key` 公布，ChaiPay 侧反向验签；机机接口带 `X-Partner-Id` 走合作方密钥验签。
+
+## 技术栈
+
+### 后端
+
+| 技术 | 版本 | 用途 |
+|---|---|---|
+| Java | 21 | 运行时 |
+| Spring Boot | 3.3.6 | 容器与自动装配，端口 8096 |
+| MyBatis-Plus | 3.5.7 | 实体映射与查询，雪花主键 `ASSIGN_ID` |
+| MySQL | 8 | 库 `csbank`（与 chaipay 同实例、独立 schema） |
+| Spring Actuator | 随 Boot | `/actuator/health`，冒烟脚本探活 |
+| Lombok | 随 Boot | 实体样板代码 |
+
+### 前端
+
+| 技术 | 版本 | 用途 |
+|---|---|---|
+| Vue | 3.5 | 组合式 API + `<script setup>` |
+| Vite | 5.4 | 开发服务器 5179 |
+| Element Plus | 2.9 | 表格、表单、弹窗、菜单 |
+| vue-router | 4.5 | hash 路由，9 个业务页 + 登录守卫 |
+| axios | 1.7 | 统一请求封装，自动带令牌，401 跳登录 |
+
+### 数据
+
+| 项 | 口径 |
+|---|---|
+| 表数量 | 18 张 / 10 个脚本（`docs/01-初始化DDL/01` → `10`） |
+| 主键 | `bigint` 雪花号，应用侧生成，列上不带 `AUTO_INCREMENT` |
+| 金额 | `bigint` 分，不用小数；报文金额按币种格式化两位小数 |
+| 枚举 | 落 `varchar`，不建 MySQL 原生 `ENUM` |
+| 字符集 | `utf8mb4`，引擎 `InnoDB` |
+
+## 系统架构
+
+后端是 8 个模块的模块化单体，单进程部署，模块之间只走接口。
 
 | 模块 | 职责 |
-| --- | --- |
-| `chaibank-core-common` | 统一返回体、异常处理、枚举、雪花发号、Jackson/MyBatis-Plus 配置 |
-| `chaibank-ms-org` | 法人（境内/境外）、BIN 段、清算主账户 |
-| `chaibank-ms-account` | 账户、流水、网银用户、期初补数 |
-| `chaibank-ms-acquiring` | 卡授权、3DS 挑战、按 BIN 路由法人 |
-| `chaibank-ms-statement` | 日终对账单与 CSV |
-| `chaibank-ms-transfer` | 出款指令、状态机推进、退汇 |
-| `chaibank-ms-portal` | 网银接口与机机接口 |
-| `chaibank-web` | 启动壳（8096） |
+|---|---|
+| chaibank-core-common | 统一返回、异常处理、枚举、雪花发号、Jackson/MyBatis-Plus 配置 |
+| chaibank-ms-org | 法人（境内/境外）、BIC、BIN 段、清算主账户 |
+| chaibank-ms-account | 账户、流水、复式记账、网银用户、期初补数 |
+| chaibank-ms-acquiring | 卡授权、3DS、ISO 8583 组包与 MAC、VSS 清算文件、0800 网管 |
+| chaibank-ms-statement | 日终对账单、对账文件与 CSV |
+| chaibank-ms-transfer | 出款指令与状态机；跨境清算报文（pacs.008/002、camt.056）与多边轧差 |
+| chaibank-ms-portal | 网银接口、机机接口、令牌、合作方密钥与响应签名 |
+| chaibank-web | 启动模块与配置（8096） |
 
-## 跑起来
+一笔钱走过的顺序：ChaiPay 清算跑批 → 调 `POST /api/bank/settle/credit` 入账（按批次号幂等）→ 银行记流水与分录 → 日终出对账单、清算文件 → 跨境汇款走 `pacs.008` 报文、日终轧差只结差额。
 
-后端（8096）：
+## 目录结构
 
 ```
+chai_bank/
+├── source/
+│   ├── back_end/                Maven 聚合根，8 个模块
+│   │   ├── chaibank-core-common/
+│   │   ├── chaibank-ms-*/
+│   │   └── chaibank-web/        启动模块，端口 8096
+│   └── front/                   Vue 3 网银端，端口 5179
+└── docs/
+    ├── 01-初始化DDL/            10 个脚本，18 张表
+    ├── 02-接口清单.md           十五章，含报文与清算文件格式
+    ├── 03-三本账对接.md         平台账 / 通道账 / 银行账怎么对上
+    ├── 03-验收脚本/             clearing-smoke.ps1（18 项）
+    └── shots/                   页面截图
+```
+
+## 快速开始
+
+环境：JDK 21、Maven 3.6+、Node 18+、MySQL 8。
+
+```powershell
+# 1. 建表：按 docs/01-初始化DDL 下文件编号顺序执行 01 → 10
+
+# 2. 后端
 cd source\back_end
 mvn -o package -DskipTests
 java -jar chaibank-web\target\chaibank-web-1.0.0.jar
-```
 
-前端（5179）：
-
-```
+# 3. 前端
 cd source\front
 npm install
 npm run dev
 ```
 
-浏览器开 http://localhost:5179 ，账号 `admin / bank123`（另有 `wangfang / bank123`）。
+| 入口 | 地址 |
+|---|---|
+| 网银端 | http://localhost:5179 |
+| 后端 | http://localhost:8096 |
+| 健康检查 | http://localhost:8096/actuator/health |
 
-建库先执行 `docs\01-初始化DDL\01-chaibank-银行核心.sql`（6 表 + 4 户 + 2 用户），再执行 `02-双法人扩展.sql`（`bank_org` + 三张表的 `org_no`）。
+登录账号 `admin / bank123`（另有 `wangfang / bank123`）。演示卡：境内 `4242424242424242`、境外 `5353535353535353`，有效期 `1230`，3DS 口令固定 `123456`。
 
-## 账怎么走
+清算与轧差回归：
 
-- 受理即扣账：出款一提交就减 `balance` 与 `available`，同时写一条 DEBIT 流水；退汇再反向 `addBalance` 并写 CREDIT（`PAYOUT_RETURN`）。看流水就能判断"钱到底走没走"。
-- 出款推进：`PayoutScheduler` 每 3 秒 tick，ACCEPTED →（2 秒）PROCESSING →（6 秒）SUCCESS/RETURNED。退汇规则是确定性的，方便回归：收款账号尾号 `99` → R01 收款账户不存在；金额能被 97 整除 → R02 收款行退回。
-- 授权规则同样确定性：卡尾 `0000`→14、`0002`→51、`0005`→05、`0091`→91；金额 >5000 元→61；ECOM 且 ≥1000 元→THREE_DS，需调 `POST /api/bank/cards/auth/{authNo}/challenge?approve=`。
-- 两家法人规则不同：境外行（CSB-SG）的 ECOM 不论金额一律强制 3DS，境内行只对 ≥1000 元的 ECOM 要 3DS。BIN 匹配不上落第一家在营法人，不留空归属。
-- 对账单：按期初 + 当日借贷重算，期初取该日之前最后一笔流水的 `balance_after`，同账户同日重复生成即覆盖重算。
+```powershell
+pwsh -NoProfile -File docs\03-验收脚本\clearing-smoke.ps1
+```
 
-## 表
+## 配置说明
 
-| 表 | 用途 |
-| --- | --- |
-| `bank_org` | 法人：境内/境外、BIC、本位币、BIN 段、清算主账户 |
-| `bank_account` | 备付金户 / 结算资金池 / 营运户，含 balance、available 与 `org_no` |
-| `bank_txn` | 流水，带 `balance_after`，可逐笔还原 |
-| `payout_order` | 出款指令，含回执号、退汇原因与 `org_no` |
-| `bank_statement` | 日终对账单 |
-| `card_auth` | 卡授权流水，含 BIN 路由出的 `org_no` |
-| `bank_user` | 网银用户 |
+配置集中在 `source/back_end/chaibank-web/src/main/resources/application.yml`。
 
-境内 4 户：人民币备付金 `6217000000000001`、美元备付金 `...0002`、结算资金池 `...0003`、营运户 `...0004`；境外 2 户：备付金 `...0005`、结算资金池 `...0006`（USD）。
+| 配置项 | 值 | 说明 |
+|---|---|---|
+| `server.port` | 8096 | 后端端口 |
+| `spring.datasource.url` | 内网 MySQL 实例的 `csbank` 库 | 与 chaipay 同实例、独立 schema |
+| `chaibank.signing.private-key` / `public-key` | ECDSA P-256 | 响应签名密钥，演示明文，生产走 HSM |
+| `chaibank.api-signature.enforce` | `${CSBANK_SIGN_ENFORCE:false}` | 机机接口是否强制验签 |
+| `chaibank.network.mac-key` | 16 字节十六进制 | ISO 8583 DE64 MAC 密钥 |
+| `chaibank.clearing.mac-key` | 32 位 | 跨境报文鉴别码密钥 |
+| `chaibank.token-secret` | `${CSBANK_TOKEN_SECRET:…}` | 网银令牌签名密钥，8 小时有效 |
+| `chaibank.payout-tick-ms` | 3000 | 出款推进调度间隔 |
 
-## 接口
+前端开发代理见 `source/front/vite.config.js`，`/api` 转发到 8096。
 
-分两组：`/api/portal/**` 给网银前端（HMAC 令牌），`/api/bank/**` 给 ChaiPay 这类机机调用（本机不校验，生产按双向证书 + IP 白名单）。明细见 `docs\02-接口清单.md`，与 ChaiPay 的清算/出款联动见 `docs\03-三本账对接.md`。
+## 已知限制
 
-## 前端
+- 渠道与发卡行规则全部内置：授权应答、退汇、拒绝原因都按卡号/金额确定性生成，没有参数化配置表
+- 轧差只到「净额批次 + 确认结算」状态，不自动生成大额支付报文，也不回调 chaipay 记账
+- 清算文件与对账单只有落地文本/CSV，没有 FTP/SFTP 推送，也没有 PDF
+- 未建 CA，机构间身份靠公私钥对；演示密钥明文写在配置里
+- 库名仍为 `csbank`、Java 包仍为 `com.csb.bank`（历史命名，改这两处需迁移存量数据，暂未做）
+- 单机单库，没有分库分表，也没有做多活与灾备
+- 前端无图表库，总览页是卡片 + 表格，不画资金流向图
 
-Vue 3 + Element Plus，五个页面：总览、账户与流水、出款业务、对账单、卡授权监控。出款与授权列表 5 秒静默轮询。总览页展示两家法人；账户页可按机构筛；授权页带"发卡行"列与筛选。
+## 联系与许可
 
-## 已知边界
-
-- 没有记账分录，只有余额和流水；真要出科目表得另建。
-- 授权只做单笔，没有预授权/请款/撤销/冲正的生命周期。
-- 对账单只有 CSV，没有 PDF 与文件推送（FTP/SFTP）。
-- 退汇与授权拒绝都是规则硬编码，没有参数化配置表。
-- 两家法人共用同一套币种与账务规则，没有按国家做监管差异（只做了境外行强制 3DS 这一条）。
+- **作者**：隔壁老柴（GitHub [@cslaochai](https://github.com/cslaochai)）
+- **邮箱**：1043188782@qq.com
+- **问题反馈**：优先提交 Issue，内部协作者可通过 Gitea 仓库联系
+- **License**：私有项目，保留所有权利
