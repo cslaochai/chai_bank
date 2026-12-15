@@ -151,6 +151,13 @@ chaibank:
     default-country: ${CHAIBANK_CUSTOMER_COUNTRY:CN}
     # 建档未填尽调到期日时，按此年数顺延
     kyc-years: ${CHAIBANK_CUSTOMER_KYC_YEARS:2}
+  # 对客开户：账户类型、币种白名单与尽调前置
+  account:
+    default-type: ${CHAIBANK_ACCOUNT_TYPE:CORPORATE_SETTLE}
+    default-currency: ${CHAIBANK_ACCOUNT_CURRENCY:CNY}
+    # 开户前是否要求尽调已通过
+    require-kyc: ${CHAIBANK_ACCOUNT_REQUIRE_KYC:true}
+    currencies: ${CHAIBANK_ACCOUNT_CURRENCIES:CNY,USD,EUR,HKD,SGD}
   # 授信与流动资金贷款：额度占用、按实际天数计息
   loan:
     # 单笔放款起点（分），默认 1000 元

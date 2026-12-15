@@ -200,6 +200,12 @@ export default {
   customerStatus: (no, status) =>
     request.post(`/bank/customers/${no}/status`, null, { params: { status } }),
 
+  /** 对客开户与关户。 */
+  customerAccounts: no => request.get(`/bank/customers/${no}/accounts`),
+  openAccount: body => request.post('/bank/accounts', body),
+  closeAccount: (no, reason) =>
+    request.post(`/bank/accounts/${no}/close`, null, { params: { reason } }),
+
   /** 待办聚合。 */
   todos: () => request.get('/bank/todos'),
 

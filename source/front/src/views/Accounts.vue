@@ -75,6 +75,67 @@ async function reverse(row) {
   await loadAccounts()
   await loadTxns()
 }
+
+/* ---------- 对客开户 ---------- */
+
+const openVisible = ref(false)
+const opening = ref(false)
+const customers = ref([])
+const openForm = reactive({
+  customerNo: '',
+  accountType: 'CORPORATE_SETTLE',
+  currency: 'CNY',
+  accountName: '',
+  orgNo: ''
+})
+
+// 只让正常且尽调已过的客户进下拉，避免选了才被拦
+async function showOpen() {
+  customers.value = (await portalApi.customers({ status: 'ACTIVE' }))
+    .filter(c => c.kycStatus === 'PASSED')
+  openForm.customerNo = ''
+  openForm.accountType = 'CORPORATE_SETTLE'
+  openForm.currency = 'CNY'
+  openForm.accountName = ''
+  openForm.orgNo = ''
+  openVisible.value = true
+}
+
+async function submitOpen() {
+  if (!openForm.customerNo) {
+    ElMessage.warning('先选客户，没有档案就去客户管理里建档')
+    return
+  }
+  opening.value = true
+  try {
+    const a = await portalApi.openAccount({
+      customerNo: openForm.customerNo,
+      accountType: openForm.accountType,
+      currency: openForm.currency,
+      accountName: openForm.accountName || undefined,
+      orgNo: openForm.orgNo || undefined
+    })
+    ElMessage.success(`已开户 ${a.accountNo}`)
+    openVisible.value = false
+    await loadAccounts()
+    await selectAccount(a.accountNo)
+  } finally {
+    opening.value = false
+  }
+}
+
+/** 关户：余额必须为零，关完不可恢复。 */
+async function closeAccount(a) {
+  const { value } = await ElMessageBox.prompt(
+    `关户后账号 ${a.accountNo} 不再可用，余额与可用余额必须为零`,
+    '账户关户',
+    { confirmButtonText: '确认关户', cancelButtonText: '取消', inputValue: '客户申请销户' }
+  )
+  const r = await portalApi.closeAccount(a.accountNo, value)
+  ElMessage.success(`${r.accountNo} 已关户`)
+  await loadAccounts()
+  await loadTxns()
+}
 </script>
 
 <template>
@@ -85,6 +146,7 @@ async function reverse(row) {
         <div class="sub">每一笔动账都带记账后余额，可直接用于对账与还原</div>
       </div>
       <el-button :loading="loading" @click="loadTxns">刷新</el-button>
+      <el-button type="primary" @click="showOpen">开户</el-button>
     </div>
 
     <div class="row" style="margin-bottom: 12px">
@@ -105,9 +167,49 @@ async function reverse(row) {
       >
         <div class="stat-label">{{ orgName(a.orgNo) }} · {{ accountTypeText(a.accountType) }} · {{ a.currency }}</div>
         <div class="stat-value">{{ money(a.balanceMinor, a.currency) }}</div>
-        <div class="stat-foot">{{ a.accountNo }}<br />{{ a.accountName }}</div>
+        <div class="stat-foot">
+          {{ a.accountNo }}<br />{{ a.accountName }}
+          <div v-if="a.status === 'CLOSED'" class="muted">已关户 · {{ a.closeReason }}</div>
+          <div v-else class="stat-act">
+            <el-button link type="danger" size="small" @click.stop="closeAccount(a)">关户</el-button>
+          </div>
+        </div>
       </div>
     </div>
+
+    <el-dialog v-model="openVisible" title="开户" width="480px">
+      <el-form label-width="86px">
+        <el-form-item label="客户">
+          <el-select v-model="openForm.customerNo" filterable placeholder="选客户（仅正常且尽调已过）" style="width: 100%">
+            <el-option v-for="c in customers" :key="c.customerNo"
+                       :label="`${c.customerName}（${c.customerNo}）`" :value="c.customerNo" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="账户类型">
+          <el-select v-model="openForm.accountType" style="width: 100%">
+            <el-option label="对公结算户" value="CORPORATE_SETTLE" />
+            <el-option label="对私结算户" value="PERSONAL_SETTLE" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="币种">
+          <el-select v-model="openForm.currency" style="width: 100%">
+            <el-option v-for="c in ['CNY', 'USD', 'EUR', 'HKD', 'SGD']" :key="c" :label="c" :value="c" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="户名">
+          <el-input v-model="openForm.accountName" placeholder="不填按客户名+类型自动拼" />
+        </el-form-item>
+        <el-form-item label="归属法人">
+          <el-select v-model="openForm.orgNo" clearable placeholder="不填报客户档案上的法人" style="width: 100%">
+            <el-option v-for="o in orgState.list" :key="o.orgNo" :label="o.orgName" :value="o.orgNo" />
+          </el-select>
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="openVisible = false">取消</el-button>
+        <el-button type="primary" :loading="opening" @click="submitOpen">确认开户</el-button>
+      </template>
+    </el-dialog>
 
     <div class="card mt-4">
       <div class="row">

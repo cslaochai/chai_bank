@@ -46,7 +46,9 @@ export function accountTypeText(type) {
     PIA_FX: '外汇备付金',
     SETTLE_POOL: '结算资金池',
     OPERATING: '营运户',
-    MERCHANT_SETTLE: '商户结算户'
+    MERCHANT_SETTLE: '商户结算户',
+    CORPORATE_SETTLE: '对公结算户',
+    PERSONAL_SETTLE: '对私结算户'
   }[type] || type
 }
 

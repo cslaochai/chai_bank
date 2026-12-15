@@ -22,7 +22,11 @@ public final class Enums {
         /** 自有营运户。 */
         OPERATING("营运户"),
         /** 商户结算户。 */
-        MERCHANT_SETTLE("商户结算户");
+        MERCHANT_SETTLE("商户结算户"),
+        /** 对公结算户。 */
+        CORPORATE_SETTLE("对公结算户"),
+        /** 对私结算户。 */
+        PERSONAL_SETTLE("对私结算户");
 
         private final String label;
 
@@ -33,6 +37,11 @@ public final class Enums {
         /** 中文名。 */
         public String label() {
             return label;
+        }
+
+        /** 是否对客可开账户（对公 / 对私结算户）。 */
+        public boolean customerFacing() {
+            return this == CORPORATE_SETTLE || this == PERSONAL_SETTLE;
         }
     }
 

@@ -303,3 +303,10 @@ body {
 .nav-item.sub { height: 36px; font-size: 12.5px; padding-left: 14px; color: #b9cfe2; }
 .nav-item.sub .el-icon { font-size: 13px; opacity: .85; }
 .nav-item.sub.active { color: #fff; }
+
+/* 账户卡片上的操作位，不占布局高度，鼠标移上去才显眼 */
+.stat-act {
+  margin-top: 4px;
+  display: flex;
+  gap: 8px;
+}

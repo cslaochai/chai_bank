@@ -41,11 +41,20 @@ public class BankAccount {
     /** 可用余额（分）。 */
     private Long availableMinor;
 
+    /** 归属方：平台主体号或商户号。 */
+    private String ownerRef;
+
+    /** 所属客户号，只有对客结算户才有值。 */
+    private String customerNo;
+
     /** 状态：ACTIVE / FROZEN / CLOSED。 */
     private String status;
 
-    /** 归属方：平台主体号或商户号。 */
-    private String ownerRef;
+    /** 关户原因。 */
+    private String closeReason;
+
+    /** 关户时间。 */
+    private LocalDateTime closedAt;
 
     /** 开户时间。 */
     private LocalDateTime openedAt;
