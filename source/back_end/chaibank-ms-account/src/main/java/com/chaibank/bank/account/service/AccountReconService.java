@@ -18,6 +18,8 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.HashSet;
 
 /**
  * 账户对账：把账户余额、流水、分录三方对拍，给出差异而不是只报「一致」。
@@ -90,7 +92,8 @@ public class AccountReconService {
 
         long closing = account.getBalanceMinor() == null ? 0L : account.getBalanceMinor();
         long closingByFlow = expect;
-        long balanceDiff = closing - closingByFlow;
+        // 账面余额是当下的，只有对到今天才谈得上差额；历史区间只看流水账与分录
+        Long balanceDiff = to.isBefore(LocalDate.now()) ? null : closing - closingByFlow;
 
         List<BankLedgerEntry> entries = ledgerMapper.selectList(Wrappers.<BankLedgerEntry>lambdaQuery()
                 .eq(BankLedgerEntry::getAccountNo, accountNo)
@@ -100,9 +103,24 @@ public class AccountReconService {
         for (BankLedgerEntry e : entries) {
             entrySum += e.getAmountMinor() == null ? 0L : e.getAmountMinor();
         }
-        long expectEntryCount = rows.size() * 2L;
+        // 分录由日终批量补记，只有已经记过账的流水才要求分录覆盖，未记账的单独报数，不算差异
+        Set<String> booked = new HashSet<>();
+        for (BankLedgerEntry e : entries) {
+            if (e.getTxnNo() != null) {
+                booked.add(e.getTxnNo());
+            }
+        }
+        long bookedTxn = 0L;
+        long bookedAmount = 0L;
+        for (BankTxn t : rows) {
+            if (booked.contains(t.getTxnNo())) {
+                bookedTxn++;
+                bookedAmount += t.getAmountMinor() == null ? 0L : t.getAmountMinor();
+            }
+        }
+        long expectEntryCount = bookedTxn * 2L;
         long entryCountDiff = entries.size() - expectEntryCount;
-        long entryAmountDiff = entrySum - amountSum * 2L;
+        long entryAmountDiff = entrySum - bookedAmount * 2L;
 
         Map<String, Object> r = new LinkedHashMap<>();
         r.put("accountNo", account.getAccountNo());
@@ -124,7 +142,10 @@ public class AccountReconService {
         r.put("expectEntryCount", expectEntryCount);
         r.put("entryCountDiff", entryCountDiff);
         r.put("entryAmountDiffMinor", entryAmountDiff);
-        r.put("balanced", balanceDiff == 0L && broken == 0 && entryCountDiff == 0L && entryAmountDiff == 0L);
+        r.put("bookedTxnCount", bookedTxn);
+        r.put("pendingEntryCount", rows.size() - bookedTxn);
+        r.put("balanced", (balanceDiff == null || balanceDiff == 0L)
+                && broken == 0 && entryCountDiff == 0L && entryAmountDiff == 0L);
         return r;
     }
 

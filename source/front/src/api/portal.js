@@ -272,6 +272,11 @@ export default {
   rateSign: body => request.post('/bank/rates/agreements', body),
   rateTerminate: (no, operator, reason) =>
     request.post(`/bank/rates/agreements/${no}/terminate`, null, { params: { operator, reason } }),
-  rateEffective: (no, date) => request.get(`/bank/rates/accounts/${no}/effective`, { params: { date } })
+  rateEffective: (no, date) => request.get(`/bank/rates/accounts/${no}/effective`, { params: { date } }),
+
+  /** 余额构成与账户对账。 */
+  accountBalance: no => request.get(`/bank/accounts/${no}/balance-composition`),
+  accountRecon: (no, params) => request.get(`/bank/accounts/${no}/reconciliation`, { params }),
+  reconOverview: params => request.get('/bank/reconciliations/overview', { params })
 }
 

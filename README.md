@@ -179,9 +179,9 @@ chai_bank/
 │   └── front/                   Vue 3 网银端，端口 5179
 └── docs/
     ├── 01-初始化DDL/            34 个脚本，50 张表
-    ├── 02-接口清单.md           七十章，含报文、清算文件、卡片、运营、转账、代发、操作员权限、登录角色、结售汇、定期存款、授信贷款、待办聚合、客户主档、对客开户、活期计息、业务回单、金额大写、对账单打印、还款计划、存款类凭证、账户明细查询导出、余额走势、账户限额、账户利率档位与协议
+    ├── 02-接口清单.md           七十一章，含报文、清算文件、卡片、运营、转账、代发、操作员权限、登录角色、结售汇、定期存款、授信贷款、待办聚合、客户主档、对客开户、活期计息、业务回单、金额大写、对账单打印、还款计划、存款类凭证、账户明细查询导出、余额走势、账户限额、账户利率档位与协议
     ├── 03-三本账对接.md         平台账 / 通道账 / 银行账怎么对上
-    ├── 03-验收脚本/             clearing-smoke / chargeback-smoke / ops-card-smoke / session-sign-sla-smoke / compliance-key-smoke / aml-delivery-export / dictionary-reversal-report / transfer-approval-smoke / batch-payment-smoke / operator-permission-smoke / freeze-smoke / login-role-smoke / fx-smoke / loan-smoke / time-deposit-smoke / todos-smoke / constant-dict-8583-smoke / customer-smoke / account-open-smoke / interest-smoke / receipt-smoke / statement-print-smoke / loan-schedule-smoke / certificate-smoke / txn-query-smoke / limit-smoke / rate-smoke
+    ├── 03-验收脚本/             clearing-smoke / chargeback-smoke / ops-card-smoke / session-sign-sla-smoke / compliance-key-smoke / aml-delivery-export / dictionary-reversal-report / transfer-approval-smoke / batch-payment-smoke / operator-permission-smoke / freeze-smoke / login-role-smoke / fx-smoke / loan-smoke / time-deposit-smoke / todos-smoke / constant-dict-8583-smoke / customer-smoke / account-open-smoke / interest-smoke / receipt-smoke / statement-print-smoke / loan-schedule-smoke / certificate-smoke / txn-query-smoke / limit-smoke / rate-smoke / recon-smoke
     └── shots/                   页面截图
 **定期存款**：本金从活期户转到定期，开立时锁定当时利率，到期按锁定利率结息、未到期按活期利率按实际天数算；到期不自动回活期，状态转「已到期」等客户来取，约定了自动转存的利息当期入活期、本金续存并生成新存单。本金与利息分两条流水入账，账户流水上能分清哪笔是本金、哪笔是息。外币户、低于起存额、没有该期限产品、可用不足、重复支取全在入口拦下。`time-deposit-smoke.ps1` 35 项覆盖利率档、开立扣款、利息公式、提前支取、到期支取、自动转存与回拨校验。
 **授信与贷款**：额度一次开立、多次提款，提款占用额度并把资金打进客户活期户，还款释放额度；利息按放款日到还款日的实际天数算（一年 365 天），本金与利息分两条流水留痕。冻结额度、额度过期、可用不足、期限越界、币种不符、重复结清都在入口拦下；有在贷借据时不允许关闭授信。到期未还的借据由定时任务每小时扫一遍转「逾期」，页面上也能手点触发。`loan-smoke.ps1` 36 项覆盖开立、放款入账、额度占用与释放、五类提款异常、冻结拦截、回拨造逾期、本息一次扣清与重复结清拦截。
@@ -279,3 +279,5 @@ pwsh -NoProfile -File docs\03-验收脚本\clearing-smoke.ps1
 **账户限额**：账户卡片上点「限额」维护单笔与日累计上限，留空即不限，卡片随之标出「单笔 / 日」的现行额度。日累计看当日该账户全部支出流水加本次，出款、转账、批量代发共用一套口径；批量按整批校验，逐行看单笔上限、整批合计看当日剩余，避免逐笔累计把本批重复算进去。校验排在冻结与可用余额检查之后、扣账之前，拦下来的指令不动账、不落流水。`limit-smoke.ps1` 33 项覆盖设限额与读回一致、单笔与日累计拦截文案、等于上限放行、批量单行与整批合计两种拦截、取消限额后恢复放行、限额非正数与单笔大于日累计的参数校验，以及被拦后余额与流水均无变化。
 
 **账户利率**：档位（`bank_rate_product`）定产品价，协议（`bank_account_rate`）定账户价。档位按账户类型与币种圈定适用范围，起存额按日均余额控制；协议落账户，签一份就锁定一份利率快照。计息先查协议、没有协议再回币种挂牌，取价来源在页面与接口里都标出来（`AGREEMENT` / `LISTED`）。签新协议不会覆盖旧记录，只把上一份的失效日截到生效日前一天，历史按日期回看取当时的价；同一天重签会被拦，要换价先解约。停用档位前校验没有在执行协议挂着。账户与流水页的「活期计息」卡片一并显示协议价与来源。`rate-smoke.ps1` 36 项覆盖档位增改停、代码重复与年化越界拦截、未签约回挂牌、签约后协议价与来源、计息取价一致、同日重签拦截、续签截断与前后两日取价、账户类型不匹配拦截、挂协议不可停用、解约即日失效并回挂牌、关户收尾。
+
+**余额构成与对账**：账户卡片上的「余额构成」把账面余额拆成可用、部分冻结、止付三块，并给出「可付 / 受限」结论；账面减可用与在冻登记合计不等时红字提示账实差。「对账」按区间三期对拍：期初加净额对比账面期末、逐笔校验记账后余额是否首尾相接、已记账流水是否借贷各落一条分录。历史区间的截止日早于今天时不做余额比对，只查流水账与分录；分录由日终批量补记，未记的单独计数不算差异。`recon-smoke.ps1` 35 项覆盖干净户四项对等、部分冻结后可用与冻结同步变化、止付即不可付与重复登记拦截、三方一致结论、无流水区间仍平衡、起止倒置与账户不存在拦截、全行概览可枚举不一致账户、解冻后恢复。

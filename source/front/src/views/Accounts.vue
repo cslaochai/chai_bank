@@ -263,6 +263,47 @@ async function submitLimit() {
     limitSaving.value = false
   }
 }
+
+/* ---------- 余额构成与对账 ---------- */
+
+const balVisible = ref(false)
+const balInfo = ref(null)
+const balAccount = ref(null)
+
+async function showBalance(a) {
+  balAccount.value = a
+  balInfo.value = await portalApi.accountBalance(a.accountNo)
+  balVisible.value = true
+}
+
+const reconVisible = ref(false)
+const reconInfo = ref(null)
+const reconAccount = ref(null)
+const reconLoading = ref(false)
+const reconForm = reactive({ from: '', to: '' })
+
+/** 对账弹框，默认本月 1 日到今天。 */
+async function showRecon(a) {
+  reconAccount.value = a
+  const now = new Date()
+  const pad = n => String(n).padStart(2, '0')
+  reconForm.from = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-01`
+  reconForm.to = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`
+  reconVisible.value = true
+  await runRecon()
+}
+
+async function runRecon() {
+  reconLoading.value = true
+  try {
+    reconInfo.value = await portalApi.accountRecon(reconAccount.value.accountNo, {
+      from: reconForm.from || undefined,
+      to: reconForm.to || undefined
+    })
+  } finally {
+    reconLoading.value = false
+  }
+}
 </script>
 
 <template>
@@ -302,6 +343,8 @@ async function submitLimit() {
           </div>
           <div v-if="a.status !== 'CLOSED'" class="stat-act">
             <el-button link type="primary" size="small" @click.stop="showLimit(a)">限额</el-button>
+            <el-button link type="primary" size="small" @click.stop="showBalance(a)">余额构成</el-button>
+            <el-button link type="primary" size="small" @click.stop="showRecon(a)">对账</el-button>
             <el-button link type="primary" size="small" @click.stop="balanceCert(a)">存款证明</el-button>
             <el-button link type="danger" size="small" @click.stop="closeAccount(a)">关户</el-button>
           </div>
@@ -364,6 +407,117 @@ async function submitLimit() {
       <template #footer>
         <el-button @click="limitVisible = false">取消</el-button>
         <el-button type="primary" :loading="limitSaving" @click="submitLimit">保存</el-button>
+      </template>
+    </el-dialog>
+
+    <el-dialog v-model="balVisible" title="余额构成" width="620px">
+      <div class="muted" style="margin-bottom: 10px">
+        {{ balAccount?.accountNo }} · {{ balAccount?.accountName }}
+      </div>
+      <div v-if="balInfo" class="stat-grid" style="margin-bottom: 12px">
+        <div class="stat">
+          <div class="stat-label">账面余额</div>
+          <div class="stat-value">{{ money(balInfo.balanceMinor, balInfo.currency) }}</div>
+          <div class="stat-foot">流水记账后余额的最后一笔</div>
+        </div>
+        <div class="stat">
+          <div class="stat-label">可用余额</div>
+          <div class="stat-value">{{ money(balInfo.availableMinor, balInfo.currency) }}</div>
+          <div class="stat-foot">扣掉部分冻结后可出款</div>
+        </div>
+        <div class="stat">
+          <div class="stat-label">冻结合计</div>
+          <div class="stat-value">{{ money(balInfo.frozenMinor, balInfo.currency) }}</div>
+          <div class="stat-foot">{{ balInfo.partialCount }} 笔部分冻结</div>
+        </div>
+        <div class="stat">
+          <div class="stat-label">出款状态</div>
+          <div class="stat-value" :class="balInfo.payable ? 'money-in' : 'money-out'">
+            {{ balInfo.payable ? '可付' : '受限' }}
+          </div>
+          <div class="stat-foot">全额冻结 {{ balInfo.fullFreezeCount }} · 止付 {{ balInfo.stopPayCount }}</div>
+        </div>
+      </div>
+      <div v-if="balInfo && balInfo.unexplainedFrozenMinor !== 0" class="hint" style="color: #c45656">
+        账面与可用差 {{ amount(balInfo.unexplainedFrozenMinor) }}，在冻登记里找不到对应，需查历史冻结或手工调账
+      </div>
+      <div v-if="balInfo" class="hint mt-2">
+        今日已出账 {{ amount(balInfo.todayDebitMinor) }}，单笔限额
+        {{ balInfo.singleLimitMinor ? amount(balInfo.singleLimitMinor) : '不限' }}，日累计剩余
+        {{ balInfo.dailyRemainingMinor == null ? '不限' : amount(balInfo.dailyRemainingMinor) }}
+      </div>
+      <el-table v-if="balInfo" :data="balInfo.details" size="small" class="mt-3">
+        <el-table-column prop="freezeNo" label="冻结号" width="200" show-overflow-tooltip />
+        <el-table-column prop="freezeTypeLabel" label="类型" width="90" />
+        <el-table-column label="金额" width="120" align="right">
+          <template #default="{ row }">{{ row.amountMinor ? amount(row.amountMinor) : '-' }}</template>
+        </el-table-column>
+        <el-table-column prop="reason" label="原因" min-width="120" show-overflow-tooltip />
+        <el-table-column label="到期" width="150">
+          <template #default="{ row }">{{ row.expireAt ? time(row.expireAt) : '长期' }}</template>
+        </el-table-column>
+      </el-table>
+      <template #footer>
+        <el-button @click="balVisible = false">关闭</el-button>
+      </template>
+    </el-dialog>
+
+    <el-dialog v-model="reconVisible" title="账户对账" width="760px">
+      <div class="row" style="margin-bottom: 12px">
+        <span class="muted">{{ reconAccount?.accountNo }} · {{ reconAccount?.accountName }}</span>
+        <div class="spacer" />
+        <el-date-picker v-model="reconForm.from" type="date" value-format="YYYY-MM-DD" placeholder="起始日" style="width: 150px" />
+        <el-date-picker v-model="reconForm.to" type="date" value-format="YYYY-MM-DD" placeholder="截止日" style="width: 150px" />
+        <el-button size="small" :loading="reconLoading" @click="runRecon">重算</el-button>
+      </div>
+      <div v-if="reconInfo" v-loading="reconLoading">
+        <el-tag :type="reconInfo.balanced ? 'success' : 'danger'" style="margin-bottom: 10px">
+          {{ reconInfo.balanced ? '三方一致' : '存在差异' }}
+        </el-tag>
+        <span class="hint">
+          余额差额 {{ reconInfo.balanceDiffMinor == null ? '不适用' : amount(reconInfo.balanceDiffMinor) }} · 余额链断裂 {{ reconInfo.breakCount }} 处 ·
+          分录差 {{ reconInfo.entryCountDiff }} 条 / {{ amount(reconInfo.entryAmountDiffMinor) }}
+        </span>
+        <el-table :data="[{ ...reconInfo }]" size="small" class="mt-3" :show-header="false">
+          <el-table-column prop="openingMinor" label="期初" width="150" align="right">
+            <template #default="{ row }">期初 {{ amount(row.openingMinor) }}</template>
+          </el-table-column>
+          <el-table-column label="入账" width="150" align="right">
+            <template #default="{ row }">入 {{ amount(row.creditMinor) }}</template>
+          </el-table-column>
+          <el-table-column label="出账" width="150" align="right">
+            <template #default="{ row }">出 {{ amount(row.debitMinor) }}</template>
+          </el-table-column>
+          <el-table-column label="应得期末" width="160" align="right">
+            <template #default="{ row }">应得 {{ amount(row.closingByFlowMinor) }}</template>
+          </el-table-column>
+          <el-table-column label="账面期末" min-width="160" align="right">
+            <template #default="{ row }">账面 {{ amount(row.closingMinor) }}</template>
+          </el-table-column>
+        </el-table>
+        <div class="hint mt-2">
+          {{ reconInfo.txnCount }} 笔流水，应落 {{ reconInfo.expectEntryCount }} 条分录，实际
+          {{ reconInfo.entryCount }} 条
+        </div>
+        <el-table v-if="reconInfo.breaks && reconInfo.breaks.length" :data="reconInfo.breaks" size="small" class="mt-3">
+          <el-table-column prop="txnNo" label="流水号" width="220" show-overflow-tooltip />
+          <el-table-column label="时间" width="150">
+            <template #default="{ row }">{{ time(row.occurredAt) }}</template>
+          </el-table-column>
+          <el-table-column prop="direction" label="方向" width="80" />
+          <el-table-column label="金额" width="120" align="right">
+            <template #default="{ row }">{{ amount(row.amountMinor) }}</template>
+          </el-table-column>
+          <el-table-column label="记账后余额" width="140" align="right">
+            <template #default="{ row }">{{ amount(row.balanceAfterMinor) }}</template>
+          </el-table-column>
+          <el-table-column label="按前笔推算" min-width="140" align="right">
+            <template #default="{ row }">{{ amount(row.expectedMinor) }}</template>
+          </el-table-column>
+        </el-table>
+      </div>
+      <template #footer>
+        <el-button @click="reconVisible = false">关闭</el-button>
       </template>
     </el-dialog>
 
