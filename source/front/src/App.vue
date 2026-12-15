@@ -2,7 +2,7 @@
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessageBox } from 'element-plus'
-import { ArrowRight, Bell, Coin, Connection, CreditCard, Document, Key, Lock, Money, Notebook, Postcard, Promotion, RefreshLeft, Right, SetUp, Sort, SwitchButton, TrendCharts, UserFilled, Wallet, Warning } from '@element-plus/icons-vue'
+import { ArrowRight, Bell, Coin, Connection, CreditCard, Document, Key, Lock, Money, Notebook, Postcard, Promotion, RefreshLeft, Right, SetUp, Sort, SwitchButton, Ticket, TrendCharts, UserFilled, Wallet, Warning } from '@element-plus/icons-vue'
 import { auth, clearAuth, loadAuth } from '@/lib/auth'
 import portalApi from '@/api/portal'
 
@@ -86,7 +86,8 @@ const navs = [
       { path: '/fx', label: '结售汇', icon: Sort },
       { path: '/time-deposits', label: '定期存款', icon: Wallet },
       { path: '/credits', label: '授信与贷款', icon: TrendCharts },
-      { path: '/interest', label: '活期计息', icon: Coin }
+      { path: '/interest', label: '活期计息', icon: Coin },
+      { path: '/rates', label: '账户利率', icon: Ticket }
     ]
   },
   {

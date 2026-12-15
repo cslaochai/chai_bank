@@ -1096,4 +1096,21 @@ public final class Enums {
             return label;
         }
     }
+
+    /** 利率来源：先看账户协议，没有协议才回到币种挂牌。 */
+    public enum RateSource {
+        AGREEMENT("账户协议"),
+        LISTED("币种挂牌");
+
+        private final String label;
+
+        RateSource(String label) {
+            this.label = label;
+        }
+
+        /** 中文名。 */
+        public String label() {
+            return label;
+        }
+    }
 }

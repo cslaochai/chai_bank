@@ -259,6 +259,19 @@ export default {
   loanSchedule: (no, method) => request.get(`/bank/loans/${no}/schedule`, { params: { method } }),
   /** 还款计划试算。 */
   loanScheduleSimulate: params => request.get('/bank/loans/schedule/simulate', { params }),
-  loanSummary: () => request.get('/bank/loans/summary')
+  loanSummary: () => request.get('/bank/loans/summary'),
+
+  /** 利率档位与账户协议。 */
+  rateSummary: () => request.get('/bank/rates/summary'),
+  rateProducts: () => request.get('/bank/rates/products'),
+  rateProductCreate: body => request.post('/bank/rates/products', body),
+  rateProductUpdate: (code, body) => request.put(`/bank/rates/products/${code}`, body),
+  rateProductStatus: (code, value) =>
+    request.post(`/bank/rates/products/${code}/status`, null, { params: { value } }),
+  rateAgreements: accountNo => request.get('/bank/rates/agreements', { params: { accountNo } }),
+  rateSign: body => request.post('/bank/rates/agreements', body),
+  rateTerminate: (no, operator, reason) =>
+    request.post(`/bank/rates/agreements/${no}/terminate`, null, { params: { operator, reason } }),
+  rateEffective: (no, date) => request.get(`/bank/rates/accounts/${no}/effective`, { params: { date } })
 }
 

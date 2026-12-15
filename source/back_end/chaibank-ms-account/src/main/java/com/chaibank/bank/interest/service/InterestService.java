@@ -42,6 +42,7 @@ public class InterestService {
     private final BankAccountService accountService;
     private final BankDemandRateRepository rates;
     private final BankInterestAccrualRepository accruals;
+    private final com.chaibank.rate.service.AccountRateService accountRates;
 
     /** 计息天数基数。 */
     @Value("${chaibank.interest.days-of-year:365}")
@@ -85,19 +86,22 @@ public class InterestService {
                 skipped++;
                 continue;
             }
-            Optional<BankDemandRate> rate = rates.effective(a.getCurrency(), date);
-            if (rate.isEmpty()) {
+            // 先看账户协议，没协议才回币种挂牌
+            Map<String, Object> price = accountRates.effectiveRate(a.getAccountNo(), date);
+            Object rateObj = price.get("annualRate");
+            if (rateObj == null) {
                 skipped++;
-                log.warn("币种无挂牌活期利率，跳过：{} {}", a.getAccountNo(), a.getCurrency());
+                log.warn("账户无执行利率（协议与挂牌皆无），跳过：{} {}", a.getAccountNo(), a.getCurrency());
                 continue;
             }
-            long interest = calc(a.getBalanceMinor(), rate.get().getAnnualRate());
+            BigDecimal annualRate = (BigDecimal) rateObj;
+            long interest = calc(a.getBalanceMinor(), annualRate);
             BankInterestAccrual row = new BankInterestAccrual();
             row.setAccountNo(a.getAccountNo());
             row.setCurrency(a.getCurrency());
             row.setBizDate(date);
             row.setPrincipalMinor(a.getBalanceMinor());
-            row.setAnnualRate(rate.get().getAnnualRate());
+            row.setAnnualRate(annualRate);
             row.setInterestMinor(interest);
             row.setStatus(Enums.AccrualStatus.ACCRUED.name());
             row.setCreatedAt(LocalDateTime.now());
@@ -209,8 +213,10 @@ public class InterestService {
             m.put("customerNo", a.getCustomerNo());
             m.put("pendingMinor", p == null ? 0L : p.get("pendingMinor"));
             m.put("pendingDays", p == null ? 0 : p.get("days"));
-            m.put("annualRate", rates.effective(a.getCurrency(), LocalDate.now())
-                    .map(BankDemandRate::getAnnualRate).orElse(null));
+            Map<String, Object> price = accountRates.effectiveRate(a.getAccountNo(), LocalDate.now());
+            m.put("annualRate", price.get("annualRate"));
+            m.put("rateSource", price.get("source"));
+            m.put("productCode", price.get("productCode"));
             m.put("takesInterest", takesInterest(a));
             out.add(m);
         }
