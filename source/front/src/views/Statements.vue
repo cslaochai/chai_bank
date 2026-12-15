@@ -63,6 +63,11 @@ async function download(row) {
   URL.revokeObjectURL(url)
 }
 
+/** 打印：后端渲 A4 横向对账单，新窗口直接打。 */
+function printStatement(row) {
+  window.open(portalApi.statementPrintUrl(row.statementNo), '_blank')
+}
+
 onMounted(async () => {
   accounts.value = await portalApi.accounts()
   const pia = accounts.value.find(a => a.accountType === 'PIA_CNY')
@@ -125,8 +130,9 @@ onMounted(async () => {
         <el-table-column label="生成时间" width="160">
           <template #default="{ row }">{{ time(row.createdAt) }}</template>
         </el-table-column>
-        <el-table-column label="操作" width="100" fixed="right">
+        <el-table-column label="操作" width="160" fixed="right">
           <template #default="{ row }">
+            <el-button link type="primary" @click="printStatement(row)">打印</el-button>
             <el-button link type="primary" @click="download(row)">下载 CSV</el-button>
           </template>
         </el-table-column>
