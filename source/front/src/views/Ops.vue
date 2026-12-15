@@ -53,6 +53,13 @@ async function loadTickets() {
   }
 }
 
+/** 手动跑一次 SLA 巡检。 */
+async function slaScan() {
+  const r = await portalApi.slaScan()
+  ElMessage.success(r.escalated > 0 ? `本轮标记超期 ${r.escalated} 笔` : '暂无超期工单')
+  await loadTickets()
+}
+
 async function cut() {
   await ElMessageBox.confirm(
     `将对营业日 ${day.value?.bizDate} 日切并开启次日，日切后当日流水封存。`,
@@ -162,8 +169,10 @@ onMounted(async () => {
       <div style="display: flex; align-items: center; margin-bottom: 10px">
         <div class="sub" style="flex: 1">
           差错工单 · 待处理 {{ summary.OPEN || 0 }} / 处理中 {{ summary.PROCESSING || 0 }} / 已解决
-          {{ summary.RESOLVED || 0 }} / 已关闭 {{ summary.CLOSED || 0 }}
+          {{ summary.RESOLVED || 0 }} / 已关闭 {{ summary.CLOSED || 0 }} / 超期
+          <b style="color: #c0392b">{{ summary.OVERDUE || 0 }}</b>
         </div>
+        <el-button style="margin-right: 8px" @click="slaScan">SLA 巡检</el-button>
         <el-select v-model="categoryFilter" placeholder="全部类别" clearable style="width: 120px; margin-right: 8px" @change="loadTickets">
           <el-option v-for="(v, k) in CATEGORY_TEXT" :key="k" :label="v" :value="k" />
         </el-select>
@@ -184,6 +193,14 @@ onMounted(async () => {
           <template #default="{ row }">{{ money(row.amountMinor || 0, row.currency) }}</template>
         </el-table-column>
         <el-table-column prop="priority" label="优先级" width="80" />
+        <el-table-column label="答复时限" width="160">
+          <template #default="{ row }">
+            <span :style="row.escalated ? 'color:#c0392b' : ''">
+              {{ row.dueAt ? time(row.dueAt) : '—' }}
+            </span>
+            <el-tag v-if="row.escalated" type="danger" size="small" style="margin-left: 4px">超期</el-tag>
+          </template>
+        </el-table-column>
         <el-table-column prop="assignee" label="处理人" width="90" />
         <el-table-column label="状态" width="90">
           <template #default="{ row }">

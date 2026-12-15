@@ -49,6 +49,8 @@ public class ClearingMessageService {
     private final BankClearingMessageRepository messages;
     private final BankClearingQueueRepository queue;
     private final ClearingSettlementService settlement;
+    private final SettlementSessionService sessions;
+    private final ClearingSignatureService signer;
     private final com.chaibank.ops.ticket.service.TicketService tickets;
 
     /** 报文鉴别码密钥，演示明文，生产放 HSM。 */
@@ -221,6 +223,7 @@ public class ClearingMessageService {
         msg.setMsgId(msgId);
         msg.setBizMsgId(bizMsgId);
         msg.setMsgType(PAC_008);
+        msg.setSessionNo(sessions.currentSessionNo());
         msg.setSenderNo(sender.getParticipantNo());
         msg.setSenderBic(sender.getBic());
         msg.setReceiverNo(receiver.getParticipantNo());
@@ -235,6 +238,7 @@ public class ClearingMessageService {
         msg.setChargeBearer("SLEV");
         msg.setPayload(xml);
         msg.setMac(mac);
+        msg.setSignature(signer.sign(xml));
         msg.setStatus("PDNG");
         msg.setCreatedAt(LocalDateTime.now());
         msg.setUpdatedAt(LocalDateTime.now());
@@ -315,6 +319,7 @@ public class ClearingMessageService {
         cxl.setMsgId(msgIdNew);
         cxl.setBizMsgId(origin.getBizMsgId());
         cxl.setMsgType(CAMT_056);
+        cxl.setSessionNo(sessions.currentSessionNo());
         cxl.setSenderNo(origin.getReceiverNo());
         cxl.setSenderBic(origin.getReceiverBic());
         cxl.setReceiverNo(origin.getSenderNo());
@@ -333,6 +338,7 @@ public class ClearingMessageService {
         cxl.setRejectReason(returnReason(code));
         cxl.setPayload(xml);
         cxl.setMac(mac(xml));
+        cxl.setSignature(signer.sign(xml));
         cxl.setCreatedAt(LocalDateTime.now());
         cxl.setUpdatedAt(LocalDateTime.now());
         messages.save(cxl);
@@ -440,6 +446,7 @@ public class ClearingMessageService {
         ack.setMsgId(msgId);
         ack.setBizMsgId(origin.getBizMsgId());
         ack.setMsgType(PAC_002);
+        ack.setSessionNo(origin.getSessionNo());
         ack.setSenderNo(origin.getReceiverNo());
         ack.setSenderBic(origin.getReceiverBic());
         ack.setReceiverNo(origin.getSenderNo());
@@ -453,6 +460,7 @@ public class ClearingMessageService {
         ack.setRejectReason(reason);
         ack.setPayload(xml);
         ack.setMac(mac(xml));
+        ack.setSignature(signer.sign(xml));
         ack.setCreatedAt(LocalDateTime.now());
         ack.setUpdatedAt(LocalDateTime.now());
         return ack;
@@ -488,6 +496,7 @@ public class ClearingMessageService {
         res.setMsgId(msgId);
         res.setBizMsgId(origin.getBizMsgId());
         res.setMsgType("camt.029");
+        res.setSessionNo(cxl.getSessionNo());
         res.setSenderNo(cxl.getSenderNo());
         res.setSenderBic(cxl.getSenderBic());
         res.setReceiverNo(cxl.getReceiverNo());
@@ -499,6 +508,7 @@ public class ClearingMessageService {
         res.setRefMsgId(cxl.getMsgId());
         res.setPayload(xml);
         res.setMac(mac(xml));
+        res.setSignature(signer.sign(xml));
         res.setCreatedAt(LocalDateTime.now());
         res.setUpdatedAt(LocalDateTime.now());
         return res;

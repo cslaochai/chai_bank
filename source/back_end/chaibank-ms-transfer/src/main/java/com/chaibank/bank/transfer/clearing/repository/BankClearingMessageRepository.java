@@ -43,4 +43,11 @@ public class BankClearingMessageRepository extends ServiceImpl<BankClearingMessa
                 .eq(BankClearingMessage::getRefMsgId, msgId)
                 .orderByAsc(BankClearingMessage::getCreatedAt));
     }
+
+    /** 某清算场次下的全部报文，关场统计用。 */
+    public List<BankClearingMessage> listBySession(String sessionNo) {
+        return list(Wrappers.<BankClearingMessage>lambdaQuery()
+                .eq(BankClearingMessage::getSessionNo, sessionNo)
+                .orderByAsc(BankClearingMessage::getCreatedAt));
+    }
 }

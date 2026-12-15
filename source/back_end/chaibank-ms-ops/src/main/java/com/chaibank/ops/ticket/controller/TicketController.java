@@ -44,6 +44,19 @@ public class TicketController {
         return ApiResult.ok(tickets.require(ticketNo));
     }
 
+    /** 超期未结的工单。 */
+    @GetMapping("/overdue")
+    public ApiResult<List<BankExceptionTicket>> overdue() {
+        return ApiResult.ok(tickets.overdue());
+    }
+
+    /** 手动触发一次 SLA 巡检（演示用，平时由调度器每分钟跑）。 */
+    @PostMapping("/sla/scan")
+    public ApiResult<Map<String, Object>> slaScan() {
+        int n = tickets.escalateOverdue();
+        return ApiResult.ok(Map.of("escalated", n));
+    }
+
     /** 建单。 */
     @PostMapping
     public ApiResult<BankExceptionTicket> create(@RequestBody TicketDTO dto) {

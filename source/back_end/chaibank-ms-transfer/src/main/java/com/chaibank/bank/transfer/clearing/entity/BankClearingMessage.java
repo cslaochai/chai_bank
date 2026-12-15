@@ -30,6 +30,9 @@ public class BankClearingMessage {
     /** 报文类型：pacs.008 / pacs.002 / camt.056。 */
     private String msgType;
 
+    /** 所属清算场次。 */
+    private String sessionNo;
+
     /** 发起成员机构号。 */
     private String senderNo;
 
@@ -83,6 +86,9 @@ public class BankClearingMessage {
 
     /** 报文鉴别码。 */
     private String mac;
+
+    /** EC 私钥签名（Base64），与 HMAC 并存。 */
+    private String signature;
 
     /** 创建时间。 */
     private LocalDateTime createdAt;

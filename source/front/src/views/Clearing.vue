@@ -22,6 +22,10 @@ const STATUS_LABEL = {
 const queue = ref([])
 const participants = ref([])
 const messages = ref([])
+/** 今日清算场次。 */
+const sessions = ref([])
+/** 本行签名公钥与指纹。 */
+const signingKey = ref(null)
 const form = reactive({
   senderNo: 'PAY_CP01',
   receiverNo: 'CHAI_CN',
@@ -52,6 +56,36 @@ async function loadParticipants() {
 
 async function loadMessages() {
   messages.value = await portalApi.clearingMessages(30)
+}
+
+/** 场次与公钥。 */
+async function loadSessions() {
+  sessions.value = await portalApi.clearingSessions()
+}
+async function loadSigningKey() {
+  signingKey.value = await portalApi.clearingSigningKey()
+}
+
+/** 关场。 */
+async function closeSession(row) {
+  await ElMessageBox.confirm(
+    `关场后该场次不再接报文，确认关闭 ${row.sessionNo}（${row.windowCode}）？`,
+    '关场确认',
+    { type: 'warning' }
+  )
+  const s = await portalApi.closeSession(row.sessionNo)
+  ElMessage.success(`已关场 ${s.sessionNo}：${s.msgCount} 笔 / ${money(s.amountMinor)}`)
+  await loadSessions()
+}
+
+/** 复验报文签名。 */
+async function verifyMsg(row) {
+  const r = await portalApi.verifyClearingMessage(row.msgId)
+  if (r.valid) {
+    ElMessage.success(`${r.msgId} 签名有效`)
+  } else {
+    ElMessage.error(`${r.msgId} 签名校验失败`)
+  }
 }
 
 async function submit() {
@@ -164,6 +198,8 @@ onMounted(async () => {
   await loadQueue()
   await loadParticipants()
   await loadMessages()
+  await loadSessions()
+  await loadSigningKey()
   await loadBatches()
   if (batches.value.length) {
     await selectBatch(batches.value[0].batchNo)
@@ -179,6 +215,49 @@ onMounted(async () => {
         <div class="sub">
           ISO 20022 报文清算：日间逐笔 pacs.008，状态回 pacs.002，日终按成员多边轧差只结差额
         </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">清算场次（批量时点）</div>
+      <el-table :data="sessions" size="small" empty-text="今日场次未生成">
+        <el-table-column prop="sessionNo" label="场次号" width="150" />
+        <el-table-column prop="windowCode" label="窗口" width="130" />
+        <el-table-column prop="cutTime" label="截止" width="90" />
+        <el-table-column prop="msgCount" label="笔数" width="80" align="right" />
+        <el-table-column label="金额" width="150" align="right">
+          <template #default="{ row }">{{ money(row.amountMinor) }}</template>
+        </el-table-column>
+        <el-table-column prop="status" label="状态" width="100">
+          <template #default="{ row }">
+            <el-tag :type="row.status === 'CLOSED' ? 'info' : 'success'" size="small">
+              {{ row.status === 'CLOSED' ? '已关场' : '开放' }}
+            </el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column label="关场时间" width="170">
+          <template #default="{ row }">{{ row.closedAt ? time(row.closedAt) : '—' }}</template>
+        </el-table-column>
+        <el-table-column label="操作" width="110">
+          <template #default="{ row }">
+            <el-button
+              v-if="row.status !== 'CLOSED'"
+              link
+              type="primary"
+              @click="closeSession(row)"
+            >
+              关场
+            </el-button>
+            <span v-else class="muted">{{ row.closedBy || '—' }}</span>
+          </template>
+        </el-table-column>
+      </el-table>
+      <div class="row" style="margin-top: 10px" v-if="signingKey">
+        <span class="muted">
+          报文签名 {{ signingKey.algorithm }}（{{ signingKey.curve }}），公钥指纹
+          <b>{{ signingKey.fingerprint }}</b>
+        </span>
+        <el-button link type="primary" @click="copy(signingKey.publicKey)">复制公钥</el-button>
       </div>
     </div>
 
@@ -303,6 +382,7 @@ onMounted(async () => {
           <template #default="{ row }">{{ money(row.amountMinor) }}</template>
         </el-table-column>
         <el-table-column prop="currency" label="币种" width="70" />
+        <el-table-column prop="sessionNo" label="场次" width="140" />
         <el-table-column label="状态" width="100">
           <template #default="{ row }">
             <el-tag size="small" :type="row.status === 'ACSC' ? 'success' : row.status === 'RJCT' ? 'danger' : 'warning'">
@@ -314,9 +394,10 @@ onMounted(async () => {
         <el-table-column label="时间" width="160">
           <template #default="{ row }">{{ time(row.createdAt) }}</template>
         </el-table-column>
-        <el-table-column label="操作" width="150">
+        <el-table-column label="操作" width="190">
           <template #default="{ row }">
             <el-button link type="primary" @click="viewXml(row)">全文</el-button>
+            <el-button link type="primary" @click="verifyMsg(row)">验签</el-button>
             <el-button
               v-if="row.msgType === 'pacs.008' && row.status === 'ACSC'"
               link

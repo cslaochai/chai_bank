@@ -100,7 +100,7 @@ Check "结算引用 settleRef" ($acc.settleRef -eq "CBK$($raise.chargebackNo)") 
 Check "清算资金池入账" (((Bal "6217000000000003") - $pool0) -eq 30000) "$pool0 -> $(Bal "6217000000000003")"
 Check "收单行出账 300 元" (($acqBal0 - (Bal $Acq)) -eq 30000) "$acqBal0 -> $(Bal $Acq)"
 Check "冻结已释放" ($acc.holdMinor -eq 0) "hold=$($acc.holdMinor)"
-Check "收单行可用回到账面" ((Avail $Acq) -eq (Bal $Acq)) "$(Avail $Acq)"
+Check "收单行可用=拒付前可用-出账" ((Avail $Acq) -eq ($acqAvail0 - 30000)) "$acqAvail0 -> $(Avail $Acq)"
 $again = Post "/api/bank/cards/chargebacks/$($raise.chargebackNo)/accept"
 Check "重复接受被拦" ($again -match "不可操作|状态") "$again"
 

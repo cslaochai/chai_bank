@@ -48,8 +48,14 @@ public class BankExceptionTicket {
     /** P1 / P2 / P3。 */
     private String priority;
 
+    /** 答复时限（按优先级给）。 */
+    private LocalDateTime dueAt;
+
     /** OPEN / PROCESSING / RESOLVED / CLOSED。 */
     private String status;
+
+    /** 1 表示已超期升级。 */
+    private Integer escalated;
 
     /** 处理人。 */
     private String assignee;

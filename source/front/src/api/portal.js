@@ -40,6 +40,10 @@ export default {
   updateOverdraft: (no, limitMinor) =>
     request.post(`/bank/clearing/participants/${no}/overdraft`, null, { params: { limitMinor } }),
   clearingMessages: limit => request.get('/bank/clearing/messages', { params: { limit } }),
+  clearingSessions: () => request.get('/bank/clearing/sessions'),
+  closeSession: no => request.post(`/bank/clearing/sessions/${no}/close`),
+  clearingSigningKey: () => request.get('/bank/clearing/signing-key'),
+  verifyClearingMessage: msgId => request.post(`/bank/clearing/messages/${msgId}/verify`),
   clearingMessage: msgId => request.get(`/bank/clearing/messages/${msgId}`),
   clearingRelated: msgId => request.get(`/bank/clearing/messages/${msgId}/related`),
   submitClearing: body => request.post('/bank/clearing/messages', body),
@@ -79,5 +83,7 @@ export default {
   createTicket: body => request.post('/tickets', body),
   assignTicket: (no, assignee) => request.post(`/tickets/${no}/assign`, null, { params: { assignee } }),
   resolveTicket: (no, resolution) => request.post(`/tickets/${no}/resolve`, null, { params: { resolution } }),
-  closeTicket: no => request.post(`/tickets/${no}/close`)
+  closeTicket: no => request.post(`/tickets/${no}/close`),
+  overdueTickets: () => request.get('/tickets/overdue'),
+  slaScan: () => request.post('/tickets/sla/scan')
 }

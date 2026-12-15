@@ -38,6 +38,24 @@ public class BankExceptionTicketRepository {
                 .eq(BankExceptionTicket::getStatus, status));
     }
 
+    /** 超期未结的工单：未打标、已过时限、仍未解决。 */
+    public List<BankExceptionTicket> listOverdue(java.time.LocalDateTime now) {
+        return mapper.selectList(new LambdaQueryWrapper<BankExceptionTicket>()
+                .in(BankExceptionTicket::getStatus, "OPEN", "PROCESSING")
+                .eq(BankExceptionTicket::getEscalated, 0)
+                .isNotNull(BankExceptionTicket::getDueAt)
+                .lt(BankExceptionTicket::getDueAt, now)
+                .last("limit 200"));
+    }
+
+    /** 已超期（含已打标）的工单数。 */
+    public long countOverdue(java.time.LocalDateTime now) {
+        return mapper.selectCount(new LambdaQueryWrapper<BankExceptionTicket>()
+                .in(BankExceptionTicket::getStatus, "OPEN", "PROCESSING")
+                .isNotNull(BankExceptionTicket::getDueAt)
+                .lt(BankExceptionTicket::getDueAt, now));
+    }
+
     /** 新增。 */
     public void save(BankExceptionTicket ticket) {
         mapper.insert(ticket);

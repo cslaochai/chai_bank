@@ -63,3 +63,9 @@ chaibank:
     system: CIPS
     # 排队释放调度间隔（毫秒）
     queue-tick-ms: 5000
+    # 退汇时限（小时），超期只接受差错工单
+    return-window-hours: 72
+    # 报文非对称签名私钥（PKCS#8 Base64，演示用 EC P-256）；留空则每次启动随机生成
+    sign-key: ${CHAIBANK_CLEARING_SIGN_KEY:MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgujKDnj4KlA8OgE0ni3CfNMDBJo9tggJ+ewzIe2p/cuWhRANCAATsEjzREOgasAEvuPjhsV1vDCDSEnUwDdr9NEsa0gtGJs7MmYtQ0LOq+FDlHk8o+ukVgseB85UHBeDcmgI7uYEK}
+    # 对应公钥（X.509 Base64），用于对外公布与验签
+    sign-public-key: ${CHAIBANK_CLEARING_SIGN_PUBLIC_KEY:MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE7BI80RDoGrABL7j44bFdbwwg0hJ1MA3a/TRLGtILRibOzJmLUNCzqvhQ5R5PKPrpFYLHgfOVBwXg3JoCO7mBCg==}

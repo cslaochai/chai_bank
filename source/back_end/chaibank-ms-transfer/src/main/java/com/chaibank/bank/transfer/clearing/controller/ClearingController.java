@@ -5,7 +5,10 @@ import com.chaibank.transfer.clearing.dto.ClearingMessageDTO;
 import com.chaibank.transfer.clearing.entity.BankClearingMessage;
 import com.chaibank.transfer.clearing.entity.BankClearingQueue;
 import com.chaibank.transfer.clearing.entity.BankParticipant;
+import com.chaibank.transfer.clearing.entity.BankSettlementSession;
 import com.chaibank.transfer.clearing.service.ClearingMessageService;
+import com.chaibank.transfer.clearing.service.ClearingSignatureService;
+import com.chaibank.transfer.clearing.service.SettlementSessionService;
 import com.chaibank.transfer.clearing.vo.ClearingSendVO;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -25,6 +28,8 @@ import java.util.List;
 public class ClearingController {
 
     private final ClearingMessageService clearing;
+    private final SettlementSessionService sessions;
+    private final ClearingSignatureService signer;
 
     /** 清算成员机构。 */
     @GetMapping("/participants")
@@ -37,6 +42,40 @@ public class ClearingController {
     public ApiResult<BankParticipant> overdraft(@PathVariable String participantNo,
                                                 @RequestParam long limitMinor) {
         return ApiResult.ok(clearing.updateOverdraft(participantNo, limitMinor));
+    }
+
+    /** 今日清算场次。 */
+    @GetMapping("/sessions")
+    public ApiResult<List<BankSettlementSession>> sessions() {
+        return ApiResult.ok(sessions.today());
+    }
+
+    /** 关场：统计笔数与金额后关闭场次。 */
+    @PostMapping("/sessions/{sessionNo}/close")
+    public ApiResult<BankSettlementSession> closeSession(@PathVariable String sessionNo,
+                                                         @RequestParam(required = false) String operator) {
+        return ApiResult.ok(sessions.close(sessionNo, operator));
+    }
+
+    /** 报文签名公钥（X.509 Base64）与指纹。 */
+    @GetMapping("/signing-key")
+    public ApiResult<java.util.Map<String, String>> signingKey() {
+        return ApiResult.ok(java.util.Map.of(
+                "algorithm", "SHA256withECDSA",
+                "curve", "secp256r1",
+                "publicKey", signer.publicKeyBase64(),
+                "fingerprint", signer.fingerprint()));
+    }
+
+    /** 用本行公钥复验某报文的签名。 */
+    @PostMapping("/messages/{msgId}/verify")
+    public ApiResult<java.util.Map<String, Object>> verify(@PathVariable String msgId) {
+        BankClearingMessage msg = clearing.require(msgId);
+        boolean ok = signer.verify(msg.getPayload(), msg.getSignature());
+        return ApiResult.ok(java.util.Map.of(
+                "msgId", msgId,
+                "valid", ok,
+                "mac", msg.getMac() == null ? "" : msg.getMac()));
     }
 
     /** 最近报文。 */

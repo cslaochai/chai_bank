@@ -42,6 +42,37 @@ public class TicketService {
         return tickets.list(status, category, limit);
     }
 
+    /** 各优先级答复时限（小时）：P1 2 小时、P2 8 小时、P3 24 小时。 */
+    private static int slaHours(String priority) {
+        return switch (priority) {
+            case "P1" -> 2;
+            case "P2" -> 8;
+            default -> 24;
+        };
+    }
+
+    /**
+     * 扫描并标记超期工单：只打标不关单，超期后仍可继续处理。
+     *
+     * @return 本轮新标记的笔数
+     */
+    @Transactional
+    public int escalateOverdue() {
+        List<BankExceptionTicket> overdue = tickets.listOverdue(LocalDateTime.now());
+        for (BankExceptionTicket t : overdue) {
+            t.setEscalated(1);
+            t.setUpdatedAt(LocalDateTime.now());
+            tickets.update(t);
+            log.warn("工单超期升级 {} {} 时限 {}", t.getTicketNo(), t.getPriority(), t.getDueAt());
+        }
+        return overdue.size();
+    }
+
+    /** 超期未结的工单。 */
+    public List<BankExceptionTicket> overdue() {
+        return tickets.listOverdue(LocalDateTime.now());
+    }
+
     /** 按单号取。 */
     public BankExceptionTicket require(String ticketNo) {
         return tickets.findByNo(ticketNo).orElseThrow(() -> new BizException("工单不存在：" + ticketNo));
@@ -53,6 +84,7 @@ public class TicketService {
         for (String s : List.of("OPEN", "PROCESSING", "RESOLVED", "CLOSED")) {
             m.put(s, tickets.countByStatus(s));
         }
+        m.put("OVERDUE", tickets.countOverdue(LocalDateTime.now()));
         return m;
     }
 
@@ -91,7 +123,9 @@ public class TicketService {
         t.setCurrency(dto.currency() == null ? "CNY" : dto.currency());
         t.setOrgNo(dto.orgNo() == null ? "CHB-CN" : dto.orgNo());
         t.setPriority(priority);
+        t.setDueAt(LocalDateTime.now().plusHours(slaHours(priority)));
         t.setStatus("OPEN");
+        t.setEscalated(0);
         t.setBizDate(day);
         t.setCreatedAt(LocalDateTime.now());
         t.setUpdatedAt(LocalDateTime.now());
