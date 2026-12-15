@@ -4,7 +4,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import portalApi from '@/api/portal'
 import { accountTypeText, amount, bizTypeText, money, time } from '@/lib/format'
 import { loadOrgs, orgName, orgState } from '@/lib/orgs'
-import { useDicts, dictOptions } from '@/lib/dict'
+import { useDicts, dictOptions, dictText } from '@/lib/dict'
 
 const dicts = useDicts()
 const accounts = ref([])
@@ -20,6 +20,12 @@ const summary = ref({ count: 0, creditMinor: 0, debitMinor: 0, netMinor: 0 })
 
 // 业务类型下拉取后端枚举，和流水列表里的中文名同源
 const bizTypes = computed(() => dictOptions(dicts, 'BizType'))
+
+/** 业务类型中文名：优先取后端字典，字典没覆盖的码值再回退本地映射。 */
+function bizText(code) {
+  const t = dictText(dicts, 'BizType', code)
+  return t === code ? bizTypeText(code) : t
+}
 
 /** 把页面上的筛选条件收成接口参数，金额从元换算到分。 */
 function queryParams() {
@@ -106,7 +112,7 @@ async function switchOrg(v) {
 /** 差错冲正：生成反向红字流水，原流水留着不动。 */
 async function reverse(row) {
   const { value } = await ElMessageBox.prompt(
-    `${bizTypeText(row.bizType)} ${amount(row.amountMinor)} 将按反向红字冲回，冲正后不可撤销`,
+    `${bizText(row.bizType)} ${amount(row.amountMinor)} 将按反向红字冲回，冲正后不可撤销`,
     '差错冲正',
     { confirmButtonText: '确认冲正', cancelButtonText: '取消', inputValue: '清算差错调整' }
   )
@@ -331,7 +337,7 @@ async function closeAccount(a) {
           <template #default="{ row }"><span class="money">{{ amount(row.balanceAfterMinor) }}</span></template>
         </el-table-column>
         <el-table-column label="业务类型" width="120">
-          <template #default="{ row }">{{ bizTypeText(row.bizType) }}</template>
+          <template #default="{ row }">{{ bizText(row.bizType) }}</template>
         </el-table-column>
         <el-table-column prop="counterpartyName" label="对方户名" min-width="160" show-overflow-tooltip />
         <el-table-column prop="counterpartyAccount" label="对方账号" min-width="150" />
