@@ -100,7 +100,13 @@ public final class Enums {
         /** 定期支取。 */
         TIME_DEPOSIT_RETURN("定期支取"),
         /** 存款利息。 */
-        DEPOSIT_INTEREST("存款利息");
+        DEPOSIT_INTEREST("存款利息"),
+        /** 贷款放款。 */
+        LOAN_DRAW("贷款放款"),
+        /** 贷款还本。 */
+        LOAN_REPAY("贷款还本"),
+        /** 贷款利息。 */
+        LOAN_INTEREST("贷款利息");
 
         private final String label;
 
@@ -894,6 +900,42 @@ public final class Enums {
         private final String label;
 
         TimeDepositStatus(String label) {
+            this.label = label;
+        }
+
+        /** 中文名。 */
+        public String label() {
+            return label;
+        }
+    }
+
+    /** 授信状态。 */
+    public enum CreditStatus {
+        ACTIVE("生效"),
+        FROZEN("冻结"),
+        CLOSED("结清关闭");
+
+        private final String label;
+
+        CreditStatus(String label) {
+            this.label = label;
+        }
+
+        /** 中文名。 */
+        public String label() {
+            return label;
+        }
+    }
+
+    /** 贷款借据状态。 */
+    public enum LoanStatus {
+        ACTIVE("在贷"),
+        OVERDUE("逾期"),
+        REPAID("已结清");
+
+        private final String label;
+
+        LoanStatus(String label) {
             this.label = label;
         }
 

@@ -144,3 +144,15 @@ chaibank:
     sim-interval-ms: ${CHAIBANK_FX_SIM_INTERVAL_MS:300000}
     # 买卖点差（万分比），买入价下浮、卖出价上浮
     spread-bps: ${CHAIBANK_FX_SPREAD_BPS:15}
+  # 授信与流动资金贷款：额度占用、按实际天数计息
+  loan:
+    # 单笔放款起点（分），默认 1000 元
+    min-amount-minor: ${CHAIBANK_LOAN_MIN_MINOR:100000}
+    # 单笔放款上限（分），同时也是单户授信上限
+    max-amount-minor: ${CHAIBANK_LOAN_MAX_MINOR:200000000}
+    # 最长放款期限（天）
+    max-term-days: ${CHAIBANK_LOAN_MAX_TERM_DAYS:365}
+    # 前端未填期限时的默认天数
+    default-term-days: ${CHAIBANK_LOAN_DEFAULT_TERM_DAYS:90}
+    # 未指定时的归属法人
+    default-org: ${CHAIBANK_LOAN_DEFAULT_ORG:CHB-CN}

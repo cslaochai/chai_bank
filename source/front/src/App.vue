@@ -22,6 +22,7 @@ const navs = [
   { path: '/freezes', label: '冻结与止付', icon: Lock, adminOnly: true },
   { path: '/fx', label: '结售汇', icon: Sort },
   { path: '/time-deposits', label: '定期存款', icon: Wallet },
+  { path: '/credits', label: '授信与贷款', icon: TrendCharts },
   { path: '/payouts', label: '出款业务', icon: Money },
   { path: '/statements', label: '对账单', icon: Document },
   { path: '/ledger', label: '记账分录', icon: Notebook },

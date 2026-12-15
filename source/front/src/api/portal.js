@@ -189,5 +189,18 @@ export default {
     request.post(`/bank/time-deposits/${no}/withdraw`, null, { params: { operator, remark } }),
   timeDepositMature: () => request.post('/bank/time-deposits/mature'),
   timeDepositBackdate: (no, days) =>
-    request.post(`/bank/time-deposits/${no}/backdate`, null, { params: { days } })
+    request.post(`/bank/time-deposits/${no}/backdate`, null, { params: { days } }),
+
+  /** 授信与流动资金贷款。 */
+  credits: () => request.get('/bank/credits'),
+  usableCredits: () => request.get('/bank/credits/usable'),
+  creditOpen: body => request.post('/bank/credits', body),
+  creditStatus: (no, status) =>
+    request.post(`/bank/credits/${no}/status`, null, { params: { status } }),
+  loans: () => request.get('/bank/loans'),
+  loanDraw: body => request.post('/bank/loans', body),
+  loanRepay: (no, params) => request.post(`/bank/loans/${no}/repay`, null, { params }),
+  loanBackdate: (no, days) => request.post(`/bank/loans/${no}/backdate`, null, { params: { days } }),
+  loanOverdue: () => request.post('/bank/loans/overdue'),
+  loanSummary: () => request.get('/bank/loans/summary')
 }
