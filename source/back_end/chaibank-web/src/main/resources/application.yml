@@ -84,3 +84,26 @@ chaibank:
     sign-key: ${CHAIBANK_CLEARING_SIGN_KEY:MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgujKDnj4KlA8OgE0ni3CfNMDBJo9tggJ+ewzIe2p/cuWhRANCAATsEjzREOgasAEvuPjhsV1vDCDSEnUwDdr9NEsa0gtGJs7MmYtQ0LOq+FDlHk8o+ukVgseB85UHBeDcmgI7uYEK}
     # 对应公钥（X.509 Base64），用于对外公布与验签
     sign-public-key: ${CHAIBANK_CLEARING_SIGN_PUBLIC_KEY:MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE7BI80RDoGrABL7j44bFdbwwg0hJ1MA3a/TRLGtILRibOzJmLUNCzqvhQ5R5PKPrpFYLHgfOVBwXg3JoCO7mBCg==}
+  # 转账与复核：限额、免复核阈值、各类手续费（分）
+  transfer:
+    # 单笔上限，默认 500 万元
+    single-limit-minor: ${CHAIBANK_TRANSFER_SINGLE_LIMIT:500000000}
+    # 单日累计上限，默认 2000 万元
+    daily-limit-minor: ${CHAIBANK_TRANSFER_DAILY_LIMIT:2000000000}
+    # 免复核阈值：低于此额可直接执行，达到即强制复核，默认 5 万元
+    approval-threshold-minor: ${CHAIBANK_TRANSFER_APPROVAL_THRESHOLD:5000000}
+    # 行内转账手续费
+    fee-internal-minor: ${CHAIBANK_TRANSFER_FEE_INTERNAL:0}
+    # 跨行转账手续费
+    fee-domestic-minor: ${CHAIBANK_TRANSFER_FEE_DOMESTIC:200}
+    # 跨境汇款手续费
+    fee-overseas-minor: ${CHAIBANK_TRANSFER_FEE_OVERSEAS:5000}
+    # 跨行转账默认收款清算成员号，收款行未指定时用它
+    default-receiver-domestic: ${CHAIBANK_TRANSFER_RECEIVER_DOMESTIC:BK_ICBC}
+    # 跨境汇款默认收款清算成员号
+    default-receiver-overseas: ${CHAIBANK_TRANSFER_RECEIVER_OVERSEAS:BK_HSBC}
+    # 本行清算成员号：人民币走境内法人，外币走境外法人
+    sender-cny: ${CHAIBANK_TRANSFER_SENDER_CNY:CHAI_CN}
+    sender-usd: ${CHAIBANK_TRANSFER_SENDER_USD:CHAI_OS}
+    # 归口法人：收款人簿等未指定法人时的默认归属
+    default-org: ${CHAIBANK_TRANSFER_DEFAULT_ORG:CHB-CN}

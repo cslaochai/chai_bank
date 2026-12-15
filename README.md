@@ -37,7 +37,7 @@ chai_bank 是一套银行端模拟系统，独立部署（端口 8096，独立�
 |---|---|
 | 后端 | 8 个 Maven 模块，单一可部署单元 |
 | 管理端 | 9 个页面 + 登录：总览、账户与流水、出款、对账单、记账分录、卡授权监控、网络与清算、跨境清算、接口密钥 |
-| 数据库 | MySQL 8，31 张表 / 19 个建表脚本，主键统一雪花号 |
+| 数据库 | MySQL 8，34 张表 / 21 个建表脚本，主键统一雪花号 |
 | 接口 | 网银面 `/api/portal/**`（Bearer 令牌）、机机面 `/api/bank/**`（合作方签名验签） |
 | 存量数据 | 2 家法人、6 个账户、6 家清算成员、1382 条记账分录、86 笔卡授权 |
 
@@ -103,7 +103,8 @@ chai_bank 是一套银行端模拟系统，独立部署（端口 8096，独立�
 
 **数据字典统一出口**：码值与中文名只在 `Enums` 维护一处，`/api/bank/meta/dicts` 一次性吐出 22 个枚举的 `code + label`，前端 `lib/dict.js` 全局拉一次，工单状态、拒付阶段、票据状态、卡状态、报文类型都不再各页各写一份映射；组包、报表、页面渲染用的是同一套口径。
 
-**常量收口**：截止时间、SLA 小时、MAC 密钥、默认 MTI 这类会变的参数全部进 `application.yml`（`chaibank.session.cut.*`、`chaibank.ticket.sla.*`、`chaibank.network.*`），状态、类型、优先级全部走枚举，service 里不再出现裸字符串。
+**常量收口**：截止时间、SLA 小时、MAC 密钥、默认 MTI、转账限额与手续费、清算发起成员这类会变的参数全部进 `application.yml`（`chaibank.session.cut.*`、`chaibank.ticket.sla.*`、`chaibank.network.*`、`chaibank.transfer.*`），状态、类型、优先级全部走枚举，service 里不再出现裸字符串。
+**转账与双人复核**：网银录入指令后按金额分流——低于免复核阈值（默认 5 万元）直接执行，达到阈值必须他人复核；复核人等于录入人、非录入人撤销、非待复核态复核、重复录入一律拦下，每一步 `SUBMIT / APPROVE / REJECT / CANCEL` 都留痕。行内转账当场两腿记账（付款户 `DEBIT`、收款户 `CREDIT`、手续费入营运户），跨行与跨境先把款项收进本行清算户，再交给清算域发 `pacs.008`，跨境按账户币种自动切境内/境外法人发起。收款人簿按法人隔离，同账号同行号唯一，被引用一次累加一次使用次数。
 **看板走势**：首页按自然日切近 7 / 14 / 30 天，授权笔数与通过笔数、授权与清算金额、出入账、清算报文笔数四张图，末位是今天；数据来自 `/api/portal/stats/trend`，一天一次聚合，图表是手写 SVG，悬停出当日明细，不引前端图表库。
 **监控**：`/actuator/health` 探活、`/actuator/prometheus` 出指标，带 `application=chaibank-server` 标签，可直接接 Prometheus + Grafana 看 JVM、HTTP 与业务积压。
 
@@ -134,7 +135,7 @@ chai_bank 是一套银行端模拟系统，独立部署（端口 8096，独立�
 
 | 项 | 口径 |
 |---|---|
-| 表数量 | 31 张 / 19 个脚本（`docs/01-初始化DDL/01` → `20`，19 为加列与索引、20 为字典表） |
+| 表数量 | 34 张 / 21 个脚本（`docs/01-初始化DDL/01` → `21`，19 为加列与索引、20 为字典表、21 为转账与复核） |
 | 主键 | `bigint` 雪花号，应用侧生成，列上不带 `AUTO_INCREMENT` |
 | 金额 | `bigint` 分，不用小数；报文金额按币种格式化两位小数 |
 | 枚举 | 落 `varchar`，不建 MySQL 原生 `ENUM` |
@@ -169,10 +170,10 @@ chai_bank/
 │   │   └── chaibank-web/        启动模块，端口 8096
 │   └── front/                   Vue 3 网银端，端口 5179
 └── docs/
-    ├── 01-初始化DDL/            19 个脚本，31 张表
+    ├── 01-初始化DDL/            21 个脚本，34 张表
     ├── 02-接口清单.md           二十章，含报文、清算文件、卡片与运营
     ├── 03-三本账对接.md         平台账 / 通道账 / 银行账怎么对上
-    ├── 03-验收脚本/             clearing-smoke / chargeback-smoke / ops-card-smoke / session-sign-sla-smoke / compliance-key-smoke / aml-delivery-export / dictionary-reversal-report / constant-dict-8583-smoke
+    ├── 03-验收脚本/             clearing-smoke / chargeback-smoke / ops-card-smoke / session-sign-sla-smoke / compliance-key-smoke / aml-delivery-export / dictionary-reversal-report / transfer-approval-smoke / constant-dict-8583-smoke
     └── shots/                   页面截图
 ```
 

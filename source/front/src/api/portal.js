@@ -10,6 +10,21 @@ export default {
   orgs: () => request.get('/portal/orgs'),
   accounts: params => request.get('/portal/accounts', { params }),
   txns: (accountNo, params) => request.get(`/portal/accounts/${accountNo}/txns`, { params }),
+  transfers: params => request.get('/bank/transfers', { params }),
+  pendingTransfers: limit => request.get('/bank/transfers/pending', { params: { limit } }),
+  transferSummary: () => request.get('/bank/transfers/summary'),
+  transferDetail: no => request.get(`/bank/transfers/${no}`),
+  transferHistory: no => request.get(`/bank/transfers/${no}/history`),
+  submitTransfer: body => request.post('/bank/transfers', body),
+  approveTransfer: (no, checker, comment) =>
+    request.post(`/bank/transfers/${no}/approve`, null, { params: { checker, comment } }),
+  rejectTransfer: (no, checker, reason) =>
+    request.post(`/bank/transfers/${no}/reject`, null, { params: { checker, reason } }),
+  cancelTransfer: (no, operator, reason) =>
+    request.post(`/bank/transfers/${no}/cancel`, null, { params: { operator, reason } }),
+  payees: params => request.get('/bank/payees', { params }),
+  createPayee: body => request.post('/bank/payees', body),
+  payeeStatus: (no, value) => request.post(`/bank/payees/${no}/status`, null, { params: { value } }),
   payouts: params => request.get('/portal/payouts', { params }),
   submitPayout: body => request.post('/portal/payouts', body),
   statements: params => request.get('/portal/statements', { params }),

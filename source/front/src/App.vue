@@ -2,7 +2,7 @@
 import { computed, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessageBox } from 'element-plus'
-import { Coin, Connection, CreditCard, Document, Key, Money, Notebook, Postcard, Promotion, RefreshLeft, SetUp, SwitchButton, TrendCharts, UserFilled, Warning } from '@element-plus/icons-vue'
+import { Coin, Connection, CreditCard, Document, Key, Money, Notebook, Postcard, Promotion, RefreshLeft, Right, SetUp, SwitchButton, TrendCharts, UserFilled, Warning } from '@element-plus/icons-vue'
 import { auth, clearAuth, loadAuth } from '@/lib/auth'
 
 const route = useRoute()
@@ -16,6 +16,7 @@ const initial = computed(() => (user.value.realName || user.value.username || 'U
 const navs = [
   { path: '/dashboard', label: '首页总览', icon: TrendCharts },
   { path: '/accounts', label: '账户与流水', icon: Coin },
+  { path: '/transfers', label: '转账与复核', icon: Right },
   { path: '/payouts', label: '出款业务', icon: Money },
   { path: '/statements', label: '对账单', icon: Document },
   { path: '/ledger', label: '记账分录', icon: Notebook },

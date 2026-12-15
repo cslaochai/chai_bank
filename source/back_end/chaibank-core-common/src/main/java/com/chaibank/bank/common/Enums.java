@@ -440,4 +440,122 @@ public final class Enums {
             return label;
         }
     }
+
+    /** 转账类型：决定收款方落到行内账户还是走清算报文。 */
+    public enum TransferType {
+        /** 行内转账，两腿实时记账。 */
+        INTERNAL("行内转账"),
+        /** 跨行转账，走人民币清算报文。 */
+        DOMESTIC("跨行转账"),
+        /** 跨境汇款，走外币清算报文。 */
+        OVERSEAS("跨境汇款");
+
+        private final String label;
+
+        TransferType(String label) {
+            this.label = label;
+        }
+
+        /** 中文名。 */
+        public String label() {
+            return label;
+        }
+
+        /**
+         * 按名字取，取不到抛业务异常。
+         *
+         * @param value 类型名
+         * @return 类型
+         */
+        public static TransferType of(String value) {
+            for (TransferType t : values()) {
+                if (t.name().equalsIgnoreCase(value)) {
+                    return t;
+                }
+            }
+            throw new com.chaibank.common.BizException("不支持的转账类型：" + value);
+        }
+    }
+
+    /** 转账指令状态：录入即待复核，复核通过后才执行。 */
+    public enum TransferStatus {
+        /** 待复核。 */
+        PENDING_APPROVAL("待复核"),
+        /** 复核通过，执行中。 */
+        APPROVED("已复核"),
+        /** 已提交清算，等对方回执。 */
+        PROCESSING("处理中"),
+        /** 已完成。 */
+        SUCCESS("已成功"),
+        /** 复核退回。 */
+        REJECTED("已退回"),
+        /** 录入人撤销。 */
+        CANCELLED("已撤销");
+
+        private final String label;
+
+        TransferStatus(String label) {
+            this.label = label;
+        }
+
+        /** 中文名。 */
+        public String label() {
+            return label;
+        }
+    }
+
+    /** 复核动作，落留痕表。 */
+    public enum ApprovalAction {
+        SUBMIT("提交复核"),
+        APPROVE("复核通过"),
+        REJECT("复核退回"),
+        CANCEL("撤销"),
+        AUTO_PASS("小额免复核");
+
+        private final String label;
+
+        ApprovalAction(String label) {
+            this.label = label;
+        }
+
+        /** 中文名。 */
+        public String label() {
+            return label;
+        }
+    }
+
+    /** 收款人类型。 */
+    public enum PayeeType {
+        PERSONAL("个人"),
+        CORPORATE("企业"),
+        INTERNAL("行内账户");
+
+        private final String label;
+
+        PayeeType(String label) {
+            this.label = label;
+        }
+
+        /** 中文名。 */
+        public String label() {
+            return label;
+        }
+    }
+
+    /** 收款人状态。 */
+    public enum PayeeStatus {
+        ACTIVE("启用"),
+        DISABLED("停用");
+
+        private final String label;
+
+        PayeeStatus(String label) {
+            this.label = label;
+        }
+
+        /** 中文名。 */
+        public String label() {
+            return label;
+        }
+    }
 }
