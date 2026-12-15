@@ -102,6 +102,24 @@ Check "贷记=借记" ($run.batch.grossCreditMinor -eq $run.batch.grossDebitMino
 $sumNet = ($run.items | Measure-Object -Property netMinor -Sum).Sum
 Check "净额之和为零" ($sumNet -eq 0) "sum=$sumNet"
 $localItems = $run.items | Where-Object { $_.settleAccountNo }
+# 反复跑脚本会不断累积待结净额，付款方头寸终有不够的一天：先按需做一笔柜面入金补头寸，再验结算
+$debitItems = $run.items | Where-Object { $_.netMinor -lt 0 }
+foreach ($i in $debitItems) {
+  $need = -1 * $i.netMinor
+  $acc = (Invoke-RestMethod "$Base/api/bank/accounts/$($i.settleAccountNo)").data
+  if ($acc.availableMinor -lt $need) {
+    $topUp = $need - $acc.availableMinor + 100000
+    $body = @{
+      accountNo   = $i.settleAccountNo
+      amountMinor = $topUp
+      bizType     = "DEPOSIT"
+      refNo       = "TOPUP-" + $run.batch.batchNo + "-" + $i.participantNo
+      remark      = "冒烟前补头寸"
+    } | ConvertTo-Json
+    $null = Invoke-RestMethod "$Base/api/bank/deposits" -Method Post -ContentType "application/json" -Body $body
+    Write-Host ("  [INFO] 头寸不足，柜面入金 {0} 分补足 {1}" -f $topUp, $i.participantNo) -ForegroundColor Yellow
+  }
+}
 $beforeMap = @{}
 foreach ($i in $localItems) { $beforeMap[$i.settleAccountNo] = Bal $i.settleAccountNo }
 $st = (Invoke-RestMethod "$Base/api/bank/netting/batches/$($run.batch.batchNo)/settle" -Method Post).data

@@ -83,7 +83,7 @@ Check "组包-字节数与报文一致" ($Pack.bytes -eq $Pack.message.Length) $
 Check "组包-金额按定长左补 0" ($Pack.message.Contains("000000012345")) "DE4 定长 12"
 Check "组包-商户名按定长右补空格" ($Pack.message.Contains("CHANGSHA TEST")) "DE43 定长 40"
 Check "组包-二进制域不带长度前缀" ($Pack.message.Contains("1561122334455667788")) "DE52 8 字节"
-Check "组包-变长二进制带三位长度" ($Pack.message.Contains("0109F2608AABBCCDDEEFF0011")) "DE55 LLLVAR 10 字节"
+Check "组包-变长二进制带三位长度" ($Pack.message.Contains("0119F2608AABBCCDDEEFF0011")) "DE55 LLLVAR 10 字节"
 Check "组包-商户号按定长补齐" ($Pack.message.Contains("MERCHANT0000001")) "DE42 15 位"
 
 Write-Host "== 3. 解包与 MAC 校验" -ForegroundColor Cyan
@@ -139,22 +139,22 @@ $DeliveryKeys = @($Deliveries.PSObject.Properties.Name)
 $BadDelivery = @($DeliveryKeys | Where-Object { $_ -notin @("PENDING", "SENT", "ACKED", "FAILED") })
 Check "投递-汇总键都在枚举内" ($BadDelivery.Count -eq 0) ($DeliveryKeys -join ",")
 
-$Tickets = @(Get2 "/api/tickets?page=1&size=50")
+$Tickets = @(Get2 "/api/bank/tickets?page=1&size=200")
 $BadTicket = @($Tickets | Where-Object { $_.status -notin @("OPEN", "PROCESSING", "RESOLVED", "CLOSED") })
 Check "工单-状态都在枚举内" ($BadTicket.Count -eq 0) ("异常 " + $BadTicket.Count)
 $BadPrio = @($Tickets | Where-Object { $_.priority -notin @("P1", "P2", "P3") })
 Check "工单-优先级都在枚举内" ($BadPrio.Count -eq 0) ("异常 " + $BadPrio.Count)
 
-$Cards = @(Get2 "/api/bank/cards?page=1&size=50")
+$Cards = @(Get2 "/api/bank/cards?page=1&size=200")
 $BadCard = @($Cards | Where-Object { $_.status -notin @("ACTIVE", "FROZEN", "CLOSED") })
 Check "卡片-状态都在枚举内" ($BadCard.Count -eq 0) ("异常 " + $BadCard.Count)
 
-$Page = Get2 "/api/portal/accounts/6217000000000001/txns?page=1&size=50"
+$Page = Get2 "/api/portal/accounts/6217000000000001/txns?page=1&size=200"
 $BizCodes = @($Dict.BizType.items | ForEach-Object { $_.code })
 $BadBiz = @($Page.records | Where-Object { $BizCodes -notcontains $_.bizType })
 Check "流水-业务类型都在枚举内" ($BadBiz.Count -eq 0) ("异常 " + (($BadBiz | Select-Object -First 3 | ForEach-Object { $_.bizType }) -join ","))
 
-$Cbs = @(Get2 "/api/bank/cards/chargebacks?page=1&size=50")
+$Cbs = @(Get2 "/api/bank/cards/chargebacks?page=1&size=200")
 if ($Cbs.Count -gt 0) {
   $CbCodes = @($Dict.ChargebackStatus.items | ForEach-Object { $_.code })
   $BadCb = @($Cbs | Where-Object { $CbCodes -notcontains $_.status })

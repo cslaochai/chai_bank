@@ -98,6 +98,12 @@ chai_bank 是一套银行端模拟系统，独立部署（端口 8096，独立�
 **差错冲正（红字）**：账做错了不用改原流水，按原流水生成一笔反向红字流水（`REVERSAL`，`refNo` 指回原流水），余额原路冲回，记账域随后补两腿红字分录，试算平衡照样闭合；同一笔只能冲一次，红字流水本身不能再冲。
 
 **多币种集中清算**：一个法人可能同时跑人民币和美元两条腿，清算页按币种分别统计当日 `pacs.008` 的已清算、处理中、已拒绝笔数与金额，净头寸只算已清算减已拒绝，不做汇率折算。
+
+**8583 按字典真实组包**：域长度与类型全部读 `bank_iso8583_field`——定长数字左补 0、字符右补空格，`LLVAR` 两位长度前缀、`LLLVAR` 三位长度前缀，二进制域（DE52、DE55）长度按字节算、值走十六进制，用到的域超过 64 个自动补次位图；`withMac=true` 按 ISO 9797-1 算法 3 打 DE128 MAC。网络页能直接组包、解包、改一位看 MAC 报错，报文既给可读串也给 hex，对端拿去就能发。
+
+**数据字典统一出口**：码值与中文名只在 `Enums` 维护一处，`/api/bank/meta/dicts` 一次性吐出 22 个枚举的 `code + label`，前端 `lib/dict.js` 全局拉一次，工单状态、拒付阶段、票据状态、卡状态、报文类型都不再各页各写一份映射；组包、报表、页面渲染用的是同一套口径。
+
+**常量收口**：截止时间、SLA 小时、MAC 密钥、默认 MTI 这类会变的参数全部进 `application.yml`（`chaibank.session.cut.*`、`chaibank.ticket.sla.*`、`chaibank.network.*`），状态、类型、优先级全部走枚举，service 里不再出现裸字符串。
 **监控**：`/actuator/health` 探活、`/actuator/prometheus` 出指标，带 `application=chaibank-server` 标签，可直接接 Prometheus + Grafana 看 JVM、HTTP 与业务积压。
 
 ## 技术栈
@@ -165,7 +171,7 @@ chai_bank/
     ├── 01-初始化DDL/            19 个脚本，31 张表
     ├── 02-接口清单.md           二十章，含报文、清算文件、卡片与运营
     ├── 03-三本账对接.md         平台账 / 通道账 / 银行账怎么对上
-    ├── 03-验收脚本/             clearing-smoke / chargeback-smoke / ops-card-smoke / session-sign-sla-smoke / compliance-key-smoke / aml-delivery-export / dictionary-reversal-report
+    ├── 03-验收脚本/             clearing-smoke / chargeback-smoke / ops-card-smoke / session-sign-sla-smoke / compliance-key-smoke / aml-delivery-export / dictionary-reversal-report / constant-dict-8583-smoke
     └── shots/                   页面截图
 ```
 
