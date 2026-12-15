@@ -94,7 +94,13 @@ public final class Enums {
         /** 结汇：外币换人民币。 */
         FX_SETTLE("结汇"),
         /** 购汇：人民币换外币。 */
-        FX_PURCHASE("购汇");
+        FX_PURCHASE("购汇"),
+        /** 定期存入。 */
+        TIME_DEPOSIT("定期存入"),
+        /** 定期支取。 */
+        TIME_DEPOSIT_RETURN("定期支取"),
+        /** 存款利息。 */
+        DEPOSIT_INTEREST("存款利息");
 
         private final String label;
 
@@ -870,6 +876,24 @@ public final class Enums {
         private final String label;
 
         FxRateSource(String label) {
+            this.label = label;
+        }
+
+        /** 中文名。 */
+        public String label() {
+            return label;
+        }
+    }
+
+    /** 定期存单状态。 */
+    public enum TimeDepositStatus {
+        ACTIVE("存续"),
+        MATURED("已到期"),
+        WITHDRAWN("已支取");
+
+        private final String label;
+
+        TimeDepositStatus(String label) {
             this.label = label;
         }
 

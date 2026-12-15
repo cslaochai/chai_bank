@@ -178,5 +178,16 @@ export default {
   fxDeals: params => request.get('/bank/fx/deals', { params }),
   fxSummary: () => request.get('/bank/fx/summary'),
   fxConfig: () => request.get('/bank/fx/config'),
-  fxDeal: body => request.post('/bank/fx/deals', body)
+  fxDeal: body => request.post('/bank/fx/deals', body),
+  /** 对公定期存款。 */
+  timeDepositRates: () => request.get('/bank/time-deposits/rates'),
+  timeDepositAllRates: () => request.get('/bank/time-deposits/rates/all'),
+  timeDeposits: params => request.get('/bank/time-deposits', { params }),
+  timeDepositSummary: () => request.get('/bank/time-deposits/summary'),
+  timeDepositOpen: body => request.post('/bank/time-deposits', body),
+  timeDepositWithdraw: (no, operator, remark) =>
+    request.post(`/bank/time-deposits/${no}/withdraw`, null, { params: { operator, remark } }),
+  timeDepositMature: () => request.post('/bank/time-deposits/mature'),
+  timeDepositBackdate: (no, days) =>
+    request.post(`/bank/time-deposits/${no}/backdate`, null, { params: { days } })
 }

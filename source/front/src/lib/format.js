@@ -63,6 +63,11 @@ export function bizTypeText(type) {
     CLEARING_SEND: '跨境汇款付出',
     CLEARING_RECEIVE: '跨境汇款收入',
     CLEARING_NET: '日终轧差结算',
-    CLEARING_RETURN: '跨境退汇'
+    CLEARING_RETURN: '跨境退汇',
+    FX_SETTLE: '结汇',
+    FX_PURCHASE: '购汇',
+    TIME_DEPOSIT: '定期存入',
+    TIME_DEPOSIT_RETURN: '定期支取',
+    DEPOSIT_INTEREST: '存款利息'
   }[type] || type
 }
