@@ -88,6 +88,17 @@ async function verifyMsg(row) {
   }
 }
 
+/** 导出清算报文 CSV。 */
+async function exportMessages() {
+  const blob = await portalApi.clearingMessagesCsv(1000)
+  const url = URL.createObjectURL(new Blob([blob], { type: 'text/csv;charset=utf-8' }))
+  const a = document.createElement('a')
+  a.href = url
+  a.download = 'clearing-messages.csv'
+  a.click()
+  URL.revokeObjectURL(url)
+}
+
 /** 轮换签名密钥：旧公钥保留，历史报文仍可验。 */
 async function rotateKey() {
   await ElMessageBox.confirm(
@@ -380,7 +391,9 @@ onMounted(async () => {
     </div>
 
     <div class="card">
-      <div class="card-title">报文流水</div>
+      <div class="card-title">报文流水
+        <el-button size="small" link type="primary" @click="exportMessages">导出 CSV</el-button>
+      </div>
       <el-table :data="messages" size="small">
         <el-table-column prop="msgId" label="报文号" width="230" />
         <el-table-column label="类型" width="110">

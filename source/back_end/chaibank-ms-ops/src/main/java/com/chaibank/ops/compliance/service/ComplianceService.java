@@ -133,6 +133,11 @@ public class ComplianceService {
         return r;
     }
 
+    /** 同类型同来源是否已报过。 */
+    public boolean exists(String type, String refNo) {
+        return reports.exists(type, refNo);
+    }
+
     /** 按编号取，取不到抛业务异常。 */
     public BankRegulatoryReport require(String reportNo) {
         BankRegulatoryReport r = reports.findByNo(reportNo);

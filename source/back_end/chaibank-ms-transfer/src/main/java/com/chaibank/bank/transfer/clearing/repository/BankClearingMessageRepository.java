@@ -44,6 +44,12 @@ public class BankClearingMessageRepository extends ServiceImpl<BankClearingMessa
                 .orderByAsc(BankClearingMessage::getCreatedAt));
     }
 
+    /** 某清算日下的全部报文，反洗钱规则用。 */
+    public List<BankClearingMessage> listByBizDate(java.time.LocalDate bizDate) {
+        return list(Wrappers.<BankClearingMessage>lambdaQuery()
+                .eq(BankClearingMessage::getValueDate, bizDate));
+    }
+
     /** 某清算场次下的全部报文，关场统计用。 */
     public List<BankClearingMessage> listBySession(String sessionNo) {
         return list(Wrappers.<BankClearingMessage>lambdaQuery()

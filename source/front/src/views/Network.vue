@@ -58,6 +58,21 @@ async function generateSettleFile() {
   await loadSettleFiles()
 }
 
+/** 当日发现明细有误，重出更正版：版本号 +1，旧版置 SUPERSEDED。 */
+async function regenerateSettleFile() {
+  if (!settleForm.orgNo) {
+    ElMessage.warning('先选法人机构')
+    return
+  }
+  const f = await portalApi.generateSettleFile({
+    orgNo: settleForm.orgNo,
+    currency: settleForm.currency,
+    force: true
+  })
+  ElMessage.success(`已重出更正版 ${f.fileNo}（v${f.revision}，批次 ${f.batchNo}）`)
+  await loadSettleFiles()
+}
+
 async function viewFile(row) {
   const d = await portalApi.settleFileContent(row.fileNo)
   fileView.title = row.fileNo
@@ -159,12 +174,17 @@ onMounted(async () => {
           <el-option v-for="c in ['CNY', 'USD', 'SGD', 'HKD']" :key="c" :label="c" :value="c" />
         </el-select>
         <el-button type="primary" @click="generateSettleFile">生成清算文件</el-button>
-        <span class="muted">同法人同币种同日重复生成会覆盖重算</span>
+        <el-button @click="regenerateSettleFile">重出更正版</el-button>
+        <span class="muted">重复生成覆盖重算；重出更正版版本号 +1，旧版置 SUPERSEDED</span>
       </div>
 
       <el-table :data="settleFiles" size="small">
         <el-table-column prop="fileNo" label="文件号" width="230" />
+        <el-table-column label="版本" width="80">
+          <template #default="{ row }">v{{ row.revision || 1 }}</template>
+        </el-table-column>
         <el-table-column prop="bizDate" label="业务日" width="120" />
+        <el-table-column prop="batchNo" label="批次号" width="240" />
         <el-table-column prop="cardBrand" label="卡品牌" width="110" />
         <el-table-column prop="currency" label="币种" width="80" />
         <el-table-column prop="recordCount" label="笔数" width="80" />

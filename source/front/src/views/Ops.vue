@@ -11,6 +11,10 @@ const rows = ref([])
 const loading = ref(false)
 const statusFilter = ref('')
 const categoryFilter = ref('')
+/** 清算文件投递。 */
+const deliveries = ref([])
+const settleFiles = ref([])
+const deliveryStatus = ref('')
 
 const CATEGORY_TEXT = {
   CLEARING: '清算',
@@ -58,6 +62,54 @@ async function slaScan() {
   const r = await portalApi.slaScan()
   ElMessage.success(r.escalated > 0 ? `本轮标记超期 ${r.escalated} 笔` : '暂无超期工单')
   await loadTickets()
+}
+
+/** 投递清单与可用清算文件。 */
+async function loadDeliveries() {
+  deliveries.value = await portalApi.deliveries({ status: deliveryStatus.value || undefined, limit: 50 })
+  if (!settleFiles.value.length) {
+    settleFiles.value = await portalApi.settleFiles({ limit: 20 })
+  }
+}
+
+/** 从某份清算文件登记投递。 */
+async function registerDelivery(file) {
+  const d = await portalApi.createDelivery(file.fileNo)
+  ElMessage.success(`已登记投递 ${d.deliveryNo}`)
+  await loadDeliveries()
+}
+
+/** 投递动作：发送 / 回执 / 失败 / 重投。 */
+async function deliveryAction(row, action) {
+  let r
+  if (action === 'send') r = await portalApi.sendDelivery(row.deliveryNo)
+  if (action === 'ack') r = await portalApi.ackDelivery(row.deliveryNo)
+  if (action === 'retry') r = await portalApi.retryDelivery(row.deliveryNo)
+  if (action === 'fail') {
+    const { value } = await ElMessageBox.prompt('失败原因', '置投递失败', {
+      inputValue: '对端 SFTP 连接超时',
+      inputPattern: /\S+/,
+      inputErrorMessage: '请填写原因'
+    })
+    r = await portalApi.failDelivery(row.deliveryNo, value)
+  }
+  ElMessage.success(`${r.deliveryNo} 已置 ${r.status}`)
+  await loadDeliveries()
+}
+
+/** 二进制下载。 */
+function saveBlob(blob, name) {
+  const url = URL.createObjectURL(new Blob([blob], { type: 'text/csv;charset=utf-8' }))
+  const a = document.createElement('a')
+  a.href = url
+  a.download = name
+  a.click()
+  URL.revokeObjectURL(url)
+}
+
+/** 导出工单。 */
+async function exportTickets() {
+  saveBlob(await portalApi.ticketsCsv({ status: statusFilter.value || undefined, limit: 1000 }), 'exception-tickets.csv')
 }
 
 async function cut() {
@@ -118,6 +170,7 @@ async function close(row) {
 onMounted(async () => {
   await loadDay()
   await loadTickets()
+  await loadDeliveries()
 })
 </script>
 
@@ -172,6 +225,7 @@ onMounted(async () => {
           {{ summary.RESOLVED || 0 }} / 已关闭 {{ summary.CLOSED || 0 }} / 超期
           <b style="color: #c0392b">{{ summary.OVERDUE || 0 }}</b>
         </div>
+        <el-button style="margin-right: 8px" @click="exportTickets">导出 CSV</el-button>
         <el-button style="margin-right: 8px" @click="slaScan">SLA 巡检</el-button>
         <el-select v-model="categoryFilter" placeholder="全部类别" clearable style="width: 120px; margin-right: 8px" @change="loadTickets">
           <el-option v-for="(v, k) in CATEGORY_TEXT" :key="k" :label="v" :value="k" />
@@ -220,6 +274,62 @@ onMounted(async () => {
           </template>
         </el-table-column>
       </el-table>
+    </el-card>
+
+    <el-card shadow="never">
+      <div style="display: flex; align-items: center; margin-bottom: 10px">
+        <div class="sub" style="flex: 1">清算文件投递与回执 · 文件生成只算一半，对方回执才算闭环</div>
+        <el-select v-model="deliveryStatus" placeholder="全部状态" clearable style="width: 130px; margin-right: 8px" @change="loadDeliveries">
+          <el-option label="待投" value="PENDING" />
+          <el-option label="已投" value="SENT" />
+          <el-option label="已回执" value="ACKED" />
+          <el-option label="失败" value="FAILED" />
+        </el-select>
+        <el-button @click="loadDeliveries">刷新</el-button>
+      </div>
+
+      <el-table :data="deliveries" size="small" empty-text="暂无投递记录">
+        <el-table-column prop="deliveryNo" label="投递编号" width="190" />
+        <el-table-column prop="fileName" label="文件" min-width="220" show-overflow-tooltip />
+        <el-table-column prop="fileType" label="类型" width="120" />
+        <el-table-column label="大小" width="90" align="right">
+          <template #default="{ row }">{{ row.fileSize }} B</template>
+        </el-table-column>
+        <el-table-column prop="retryCount" label="重投" width="70" align="right" />
+        <el-table-column label="状态" width="90">
+          <template #default="{ row }">
+            <el-tag
+              size="small"
+              :type="row.status === 'ACKED' ? 'success' : row.status === 'FAILED' ? 'danger' : row.status === 'SENT' ? 'primary' : 'info'"
+            >
+              {{ row.status }}
+            </el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column label="发送时间" width="150">
+          <template #default="{ row }">{{ row.sentAt ? time(row.sentAt) : '—' }}</template>
+        </el-table-column>
+        <el-table-column label="回执时间" width="150">
+          <template #default="{ row }">{{ row.ackedAt ? time(row.ackedAt) : '—' }}</template>
+        </el-table-column>
+        <el-table-column prop="remark" label="备注" min-width="140" show-overflow-tooltip />
+        <el-table-column label="操作" width="190" fixed="right">
+          <template #default="{ row }">
+            <el-button v-if="row.status === 'PENDING'" link type="primary" @click="deliveryAction(row, 'send')">投递</el-button>
+            <el-button v-if="row.status === 'SENT'" link type="success" @click="deliveryAction(row, 'ack')">回执</el-button>
+            <el-button v-if="row.status === 'SENT'" link type="warning" @click="deliveryAction(row, 'fail')">置失败</el-button>
+            <el-button v-if="row.status === 'FAILED'" link type="primary" @click="deliveryAction(row, 'retry')">重投</el-button>
+          </template>
+        </el-table-column>
+      </el-table>
+
+      <div class="sub" style="margin-top: 10px">从清算文件登记投递</div>
+      <div class="row" style="margin-top: 6px">
+        <el-button v-for="f in settleFiles.slice(0, 6)" :key="f.fileNo" size="small" @click="registerDelivery(f)">
+          {{ f.bizDate }} {{ f.currency }} v{{ f.revision || 1 }} {{ f.recordCount }} 笔
+        </el-button>
+        <span v-if="!settleFiles.length" class="muted">还没有清算文件，先去卡组织页生成</span>
+      </div>
     </el-card>
 
     <el-dialog v-model="form.open" title="新建差错工单" width="480px">

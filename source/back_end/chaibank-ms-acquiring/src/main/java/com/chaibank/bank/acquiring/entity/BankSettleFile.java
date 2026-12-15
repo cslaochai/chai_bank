@@ -62,7 +62,10 @@ public class BankSettleFile {
     /** 文件全文，定长顺序文件。 */
     private String content;
 
-    /** 状态：GENERATED 已生成 / CREDITED 已入账。 */
+    /** 文件版本：1 原始，2 及以上为当日更正重出。 */
+    private Integer revision = 1;
+
+    /** 状态：GENERATED 已生成 / CREDITED 已入账 / SUPERSEDED 被后出更正版取代。 */
     private String status = "GENERATED";
 
     /** 生成时间。 */

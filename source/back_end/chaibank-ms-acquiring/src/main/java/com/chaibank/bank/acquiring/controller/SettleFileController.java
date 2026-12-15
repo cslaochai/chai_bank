@@ -37,14 +37,16 @@ public class SettleFileController {
      * @param orgNo    法人号，默认 CHB-CN
      * @param bizDate  业务日期，默认当天
      * @param currency 币种，默认 CNY
+     * @param force    true 表示重出当日更正版（版本号 +1，旧版置 SUPERSEDED）
      * @return 文件登记信息（不含全文，避免响应过大）
      */
     @PostMapping("/files")
     public ApiResult<Map<String, Object>> generate(
             @RequestParam(required = false) String orgNo,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate bizDate,
-            @RequestParam(required = false) String currency) {
-        BankSettleFile f = service.generate(orgNo, bizDate, currency);
+            @RequestParam(required = false) String currency,
+            @RequestParam(defaultValue = "false") boolean force) {
+        BankSettleFile f = service.generate(orgNo, bizDate, currency, force);
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("fileNo", f.getFileNo());
         data.put("orgNo", f.getOrgNo());
@@ -52,6 +54,7 @@ public class SettleFileController {
         data.put("currency", f.getCurrency());
         data.put("cardBrand", f.getCardBrand());
         data.put("batchNo", f.getBatchNo());
+        data.put("revision", f.getRevision());
         data.put("recordCount", f.getRecordCount());
         data.put("creditMinor", f.getCreditMinor());
         data.put("debitMinor", f.getDebitMinor());

@@ -81,6 +81,28 @@ async function create() {
   }
 }
 
+/** 二进制下载。 */
+function saveBlob(blob, name) {
+  const url = URL.createObjectURL(new Blob([blob], { type: 'text/csv;charset=utf-8' }))
+  const a = document.createElement('a')
+  a.href = url
+  a.download = name
+  a.click()
+  URL.revokeObjectURL(url)
+}
+
+/** 导出报送清单。 */
+async function exportReports() {
+  saveBlob(await portalApi.reportsCsv({ type: typeFilter.value || undefined, limit: 1000 }), 'regulatory-reports.csv')
+}
+
+/** 手动跑一次反洗钱拆分规则。 */
+async function amlScan() {
+  const r = await portalApi.amlScan()
+  ElMessage.success(r.created > 0 ? `命中拆分规则 ${r.created} 条，已登记可疑` : '本轮未命中拆分规则')
+  await load()
+}
+
 onMounted(load)
 </script>
 
@@ -124,6 +146,8 @@ onMounted(load)
           <el-select v-model="statusFilter" placeholder="全部状态" clearable style="width: 120px" @change="load">
             <el-option v-for="(v, k) in STATUS_TEXT" :key="k" :label="v" :value="k" />
           </el-select>
+          <el-button @click="amlScan">跑拆分规则</el-button>
+          <el-button @click="exportReports">导出 CSV</el-button>
           <el-button type="primary" @click="form.open = true">登记可疑</el-button>
         </div>
       </div>

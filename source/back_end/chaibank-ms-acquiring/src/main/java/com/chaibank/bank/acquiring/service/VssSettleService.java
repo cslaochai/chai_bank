@@ -50,6 +50,19 @@ public class VssSettleService {
      */
     @Transactional
     public BankSettleFile generate(String orgNo, LocalDate bizDate, String currency) {
+        return generate(orgNo, bizDate, currency, false);
+    }
+
+    /**
+     * 生成清算文件。
+     *
+     * <p>普通生成按「法人 + 日期 + 币种」覆盖同一份；卡组织当天发现明细有误会重出更正版，
+     * 此时 force=true：新建一条记录、版本号 +1、批次号带 -R2 后缀，旧版本置 SUPERSEDED。
+     *
+     * @param force true 表示重出更正版，不复用旧记录
+     */
+    @Transactional
+    public BankSettleFile generate(String orgNo, LocalDate bizDate, String currency, boolean force) {
         String org = orgNo == null || orgNo.isBlank() ? "CHB-CN" : orgNo;
         orgs.require(org);
         LocalDate day = bizDate == null ? LocalDate.now() : bizDate;
@@ -73,7 +86,9 @@ public class VssSettleService {
         long credit = rows.stream().mapToLong(r -> r.getAmountMinor() == null ? 0L : r.getAmountMinor()).sum();
         long debit = 0L;
         long net = credit - debit;
-        String batchNo = "VSS" + day.format(DAY) + org.replace("-", "") + cur;
+        int revision = force ? files.maxRevision(org, day, cur) + 1 : 1;
+        String batchNo = "VSS" + day.format(DAY) + org.replace("-", "") + cur
+                + (revision > 1 ? "-R" + revision : "");
 
         StringBuilder sb = new StringBuilder(rows.size() * 96);
         sb.append(String.format("HDR|VSS-110|%s|%s|%s|%s|%d|%d%n",
@@ -97,10 +112,24 @@ public class VssSettleService {
         String checksum = sha256(sb.toString()).substring(0, 16);
         sb.append(String.format("TRL|%d|%d|%d|%d|%s%n", rows.size(), credit, debit, net, checksum));
 
-        BankSettleFile file = files.find(org, day, cur).orElseGet(BankSettleFile::new);
-        if (file.getFileNo() == null) {
+        BankSettleFile file;
+        if (force) {
+            // 更正重出：旧版本让位，只保留最新版为有效文件
+            files.listByKey(org, day, cur).stream()
+                    .filter(f -> !"CREDITED".equals(f.getStatus()) && !"SUPERSEDED".equals(f.getStatus()))
+                    .forEach(f -> {
+                        f.setStatus("SUPERSEDED");
+                        files.updateById(f);
+                    });
+            file = new BankSettleFile();
             file.setFileNo(IdGen.next("VSS"));
+        } else {
+            file = files.find(org, day, cur).orElseGet(BankSettleFile::new);
+            if (file.getFileNo() == null) {
+                file.setFileNo(IdGen.next("VSS"));
+            }
         }
+        file.setRevision(revision);
         file.setOrgNo(org);
         file.setBizDate(day);
         file.setCardBrand(cur.equals("CNY") ? "UNIONPAY" : "VISA");

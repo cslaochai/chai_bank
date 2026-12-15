@@ -50,6 +50,20 @@ export default {
   reportSuspicious: body => request.post('/bank/compliance/reports', body),
   submitReport: no => request.post(`/bank/compliance/reports/${no}/submit`),
   acceptReport: no => request.post(`/bank/compliance/reports/${no}/accept`),
+  amlScan: bizDate => request.post('/bank/clearing/aml/scan', null, { params: { bizDate } }),
+  /** 清算文件投递与回执。 */
+  deliveries: params => request.get('/bank/settle/deliveries', { params }),
+  deliverySummary: () => request.get('/bank/settle/deliveries/summary'),
+  createDelivery: fileNo => request.post(`/bank/settle/deliveries/files/${fileNo}`),
+  sendDelivery: no => request.post(`/bank/settle/deliveries/${no}/send`),
+  ackDelivery: no => request.post(`/bank/settle/deliveries/${no}/ack`),
+  failDelivery: (no, reason) => request.post(`/bank/settle/deliveries/${no}/fail`, null, { params: { reason } }),
+  retryDelivery: no => request.post(`/bank/settle/deliveries/${no}/retry`),
+  /** 报表导出（二进制）。 */
+  clearingMessagesCsv: limit =>
+    request.get('/bank/clearing/messages.csv', { params: { limit }, responseType: 'blob' }),
+  ticketsCsv: params => request.get('/bank/export/tickets.csv', { params, responseType: 'blob' }),
+  reportsCsv: params => request.get('/bank/export/reports.csv', { params, responseType: 'blob' }),
   verifyClearingMessage: msgId => request.post(`/bank/clearing/messages/${msgId}/verify`),
   clearingMessage: msgId => request.get(`/bank/clearing/messages/${msgId}`),
   clearingRelated: msgId => request.get(`/bank/clearing/messages/${msgId}/related`),

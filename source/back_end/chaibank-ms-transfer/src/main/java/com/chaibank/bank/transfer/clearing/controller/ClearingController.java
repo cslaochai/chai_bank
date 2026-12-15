@@ -9,6 +9,7 @@ import com.chaibank.transfer.clearing.entity.BankSettlementSession;
 import com.chaibank.transfer.clearing.entity.BankSigningKey;
 import com.chaibank.transfer.clearing.service.ClearingMessageService;
 import com.chaibank.transfer.clearing.service.ClearingSignatureService;
+import com.chaibank.transfer.clearing.service.AmlRuleService;
 import com.chaibank.transfer.clearing.service.SettlementSessionService;
 import com.chaibank.transfer.clearing.vo.ClearingSendVO;
 import lombok.RequiredArgsConstructor;
@@ -31,6 +32,7 @@ public class ClearingController {
     private final ClearingMessageService clearing;
     private final SettlementSessionService sessions;
     private final ClearingSignatureService signer;
+    private final AmlRuleService aml;
 
     /** 清算成员机构。 */
     @GetMapping("/participants")
@@ -79,6 +81,14 @@ public class ClearingController {
     @PostMapping("/signing-keys/rotate")
     public ApiResult<BankSigningKey> rotate(@RequestParam(required = false) String operator) {
         return ApiResult.ok(signer.rotate(operator));
+    }
+
+    /** 手动跑一次反洗钱拆分规则（平时每小时自动跑）。 */
+    @PostMapping("/aml/scan")
+    public ApiResult<java.util.Map<String, Object>> amlScan(@RequestParam(required = false) String bizDate) {
+        java.time.LocalDate day = bizDate == null || bizDate.isBlank() ? null : java.time.LocalDate.parse(bizDate);
+        int n = aml.scan(day);
+        return ApiResult.ok(java.util.Map.of("created", n));
     }
 
     /** 用对应版本的公钥复验报文签名。 */
