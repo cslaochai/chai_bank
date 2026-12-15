@@ -279,3 +279,27 @@ body {
 .todo-dot { width: 6px; height: 6px; border-radius: 50%; background: #a7bccd; }
 .todo-dot.warn { background: #e6a23c; }
 .todo-dot.danger { background: #d9534f; }
+
+/* 侧栏二级菜单 */
+.nav-group { margin-bottom: 2px; }
+.nav-group-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 40px;
+  padding: 0 12px;
+  border-radius: 8px;
+  cursor: pointer;
+  color: #cfe0ef;
+  font-size: 13px;
+  user-select: none;
+}
+.nav-group-head:hover { background: rgba(255, 255, 255, 0.08); color: #fff; }
+.nav-group-head.in-current { color: #fff; }
+.nav-group-label { flex: 1; }
+.nav-arrow { transition: transform .16s ease; font-size: 12px; opacity: .7; }
+.nav-arrow.open { transform: rotate(90deg); }
+.nav-sub { padding-left: 8px; }
+.nav-item.sub { height: 36px; font-size: 12.5px; padding-left: 14px; color: #b9cfe2; }
+.nav-item.sub .el-icon { font-size: 13px; opacity: .85; }
+.nav-item.sub.active { color: #fff; }
