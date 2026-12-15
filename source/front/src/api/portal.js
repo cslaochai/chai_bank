@@ -161,6 +161,14 @@ export default {
   operatorStatus: (opNo, value) => request.post(`/bank/operators/${opNo}/status`, null, { params: { value } }),
   operatorAccounts: opNo => request.get(`/bank/operators/${opNo}/accounts`),
   operatorRemove: opNo => request.delete(`/bank/operators/${opNo}`),
+  /** 账户冻结与止付。 */
+  freezes: params => request.get('/bank/freezes', { params }),
+  freezeSummary: () => request.get('/bank/freezes/summary'),
+  freezeDetail: no => request.get(`/bank/freezes/${no}`),
+  freezeCreate: body => request.post('/bank/freezes', body),
+  freezeRelease: (no, operator, reason) =>
+    request.post(`/bank/freezes/${no}/release`, null, { params: { operator, reason } }),
+  freezeExpire: () => request.post('/bank/freezes/expire'),
   operatorBind: (opNo, accountNos, canPay) =>
     request.post(`/bank/operators/${opNo}/accounts`, accountNos, { params: { canPay } })
 }

@@ -702,4 +702,103 @@ public final class Enums {
             throw new com.chaibank.common.BizException("不支持的操作员状态：" + code);
         }
     }
+    /** 账户状态。 */
+    public enum AccountStatus {
+        ACTIVE("正常"),
+        FROZEN("冻结"),
+        CLOSED("销户");
+
+        private final String label;
+
+        AccountStatus(String label) {
+            this.label = label;
+        }
+
+        /** 中文名。 */
+        public String label() {
+            return label;
+        }
+    }
+
+    /** 冻结类型。 */
+    public enum FreezeType {
+        FULL("全额冻结"),
+        PARTIAL("部分冻结"),
+        STOP_PAY("止付");
+
+        private final String label;
+
+        FreezeType(String label) {
+            this.label = label;
+        }
+
+        /** 中文名。 */
+        public String label() {
+            return label;
+        }
+
+        /** 按码取值，非法直接报错。 */
+        public static FreezeType of(String code) {
+            if (code == null || code.isBlank()) {
+                throw new com.chaibank.common.BizException("请选择冻结类型");
+            }
+            for (FreezeType t : values()) {
+                if (t.name().equalsIgnoreCase(code)) {
+                    return t;
+                }
+            }
+            throw new com.chaibank.common.BizException("不支持的冻结类型：" + code);
+        }
+    }
+
+    /** 冻结登记状态。 */
+    public enum FreezeStatus {
+        ACTIVE("冻结中"),
+        RELEASED("已解冻"),
+        EXPIRED("已到期");
+
+        private final String label;
+
+        FreezeStatus(String label) {
+            this.label = label;
+        }
+
+        /** 中文名。 */
+        public String label() {
+            return label;
+        }
+    }
+
+    /** 冻结原因码。 */
+    public enum FreezeReason {
+        JUDICIAL("司法冻结"),
+        RISK("风控冻结"),
+        ANOMALY("账户异常"),
+        CUSTOMER("客户申请"),
+        ARREAR("欠费止付");
+
+        private final String label;
+
+        FreezeReason(String label) {
+            this.label = label;
+        }
+
+        /** 中文名。 */
+        public String label() {
+            return label;
+        }
+
+        /** 按码取值，非法直接报错。 */
+        public static FreezeReason of(String code) {
+            if (code == null || code.isBlank()) {
+                throw new com.chaibank.common.BizException("请选择冻结原因");
+            }
+            for (FreezeReason r : values()) {
+                if (r.name().equalsIgnoreCase(code)) {
+                    return r;
+                }
+            }
+            throw new com.chaibank.common.BizException("不支持的冻结原因：" + code);
+        }
+    }
 }

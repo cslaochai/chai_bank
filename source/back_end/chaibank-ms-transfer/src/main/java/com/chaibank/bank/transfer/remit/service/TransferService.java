@@ -50,6 +50,7 @@ public class TransferService {
     private final BankParticipantRepository participants;
     private final TransferPolicy policy;
     private final com.chaibank.operator.service.OperatorService operatorService;
+    private final com.chaibank.account.service.AccountFreezeService freezeService;
 
     /**
      * 录入转账：校验要素与限额，落待复核；小额（低于免复核阈值）直接执行。
@@ -72,6 +73,7 @@ public class TransferService {
         if (!"ACTIVE".equals(payer.getStatus())) {
             throw new BizException("付款账户状态不可转账：" + payer.getStatus());
         }
+        freezeService.assertPayable(payer.getAccountNo());
         String currency = dto.currency() == null || dto.currency().isBlank()
                 ? payer.getCurrency() : dto.currency().toUpperCase();
         if (!currency.equals(payer.getCurrency())) {

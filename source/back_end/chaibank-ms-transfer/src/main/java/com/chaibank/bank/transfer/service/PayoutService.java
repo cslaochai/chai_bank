@@ -41,6 +41,7 @@ public class PayoutService {
     private final BankAccountRepository accounts;
     private final BankAccountMapper accountMapper;
     private final BankTxnRepository txns;
+    private final com.chaibank.account.service.AccountFreezeService freezeService;
 
     /**
      * 受理出款：校验账户与余额，扣账并生成 DEBIT 流水，落 ACCEPTED。
@@ -60,6 +61,7 @@ public class PayoutService {
         if (!"ACTIVE".equals(payer.getStatus())) {
             throw new BizException("付款账户状态不可出款：" + payer.getStatus());
         }
+        freezeService.assertPayable(payer.getAccountNo());
         if (accountMapper.debitIfEnough(payer.getAccountNo(), dto.amountMinor()) == 0) {
             throw new BizException("可用余额不足，当前可用 "
                     + payer.getAvailableMinor() / 100.0 + " " + payer.getCurrency());

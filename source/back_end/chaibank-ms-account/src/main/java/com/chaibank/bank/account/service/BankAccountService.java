@@ -69,8 +69,11 @@ public class BankAccountService {
     @Transactional
     public BankAccount deposit(DepositDTO dto) {
         BankAccount account = require(dto.accountNo());
-        if (!"ACTIVE".equals(account.getStatus())) {
-            throw new BizException("账户状态不可入账：" + account.getStatus());
+        if (Enums.AccountStatus.CLOSED.name().equals(account.getStatus())) {
+            throw new BizException("账户已销户，不能入账：" + account.getAccountNo());
+        }
+        if (Enums.AccountStatus.FROZEN.name().equals(account.getStatus())) {
+            log.info("冻结户入账，只收不付：{} 金额 {}", account.getAccountNo(), dto.amountMinor());
         }
         String bizType = dto.bizType() == null || dto.bizType().isBlank()
                 ? Enums.BizType.ACQUIRING_SETTLE.name() : dto.bizType();
