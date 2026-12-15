@@ -88,6 +88,7 @@ async function logout() {
             <div class="avatar"><el-icon><UserFilled /></el-icon></div>
             <span>{{ user.realName || user.username || '未登录' }}</span>
             <span class="topbar-env">{{ user.dept || '' }}</span>
+            <span v-if="roleLabel" class="topbar-role">{{ roleLabel }}</span>
           </div>
           <span class="topbar-link" @click="logout">
             <el-icon style="vertical-align: -2px; margin-right: 4px"><SwitchButton /></el-icon>退出
