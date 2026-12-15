@@ -76,6 +76,11 @@ async function reverse(row) {
   await loadTxns()
 }
 
+/** 回单：后端渲成一页 HTML，新窗口直接打印。 */
+function receipt(row) {
+  window.open(portalApi.receiptUrl(row.txnNo), '_blank')
+}
+
 /* ---------- 对客开户 ---------- */
 
 const openVisible = ref(false)
@@ -255,8 +260,9 @@ async function closeAccount(a) {
         <el-table-column prop="counterpartyAccount" label="对方账号" min-width="150" />
         <el-table-column prop="refNo" label="关联业务号" min-width="170" show-overflow-tooltip />
         <el-table-column prop="remark" label="摘要" min-width="120" show-overflow-tooltip />
-        <el-table-column label="操作" width="80" fixed="right">
+        <el-table-column label="操作" width="130" fixed="right">
           <template #default="{ row }">
+            <el-button link type="primary" @click="receipt(row)">回单</el-button>
             <el-button v-if="row.bizType !== 'REVERSAL'" link type="danger" @click="reverse(row)">冲正</el-button>
             <span v-else class="muted">红字</span>
           </template>

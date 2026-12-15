@@ -137,6 +137,8 @@ export default {
   /** 差错冲正。 */
   reverseTxn: (txnNo, reason) =>
     request.post(`/portal/txns/${txnNo}/reverse`, null, { params: { reason } }),
+  /** 业务回单：直接开新窗口，不走 axios。 */
+  receiptUrl: txnNo => `${request.defaults.baseURL}/bank/txns/${txnNo}/receipt`,
   /** 批量代发。 */
   batchList: params => request.get('/bank/batch-payments', { params }),
   batchSummary: () => request.get('/bank/batch-payments/summary'),

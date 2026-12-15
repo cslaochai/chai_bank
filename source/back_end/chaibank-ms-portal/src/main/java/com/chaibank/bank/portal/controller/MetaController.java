@@ -2,8 +2,10 @@ package com.chaibank.bank.portal.controller;
 
 import com.chaibank.common.ApiResult;
 import com.chaibank.common.Enums;
+import com.chaibank.common.MoneyText;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.lang.reflect.Method;
@@ -49,7 +51,17 @@ public class MetaController {
         return ApiResult.ok(data);
     }
 
-    /** 枚举取值：有 code() 用 code()，没有就用枚举名。 */
+    /** 金额大写试算，回单与凭证共用同一份算法。 */
+    @GetMapping("/money-text")
+    public ApiResult<Map<String, Object>> moneyText(@RequestParam long minor) {
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("minor", minor);
+        data.put("yuan", MoneyText.yuan(minor));
+        data.put("upper", MoneyText.of(minor));
+        return ApiResult.ok(data);
+    }
+
+    /** 枚举取值：有 code() 用 code()，否则用枚举名。 */
     private String code(Object constant) {
         try {
             Method m = constant.getClass().getMethod("code");
