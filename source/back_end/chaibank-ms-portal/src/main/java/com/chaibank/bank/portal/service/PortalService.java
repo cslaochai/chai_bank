@@ -31,6 +31,7 @@ public class PortalService {
     private final PayoutService payoutService;
     private final CardAuthService cardAuthService;
     private final TokenService tokens;
+    private final com.chaibank.operator.service.OperatorService operatorService;
 
     /**
      * 登录：校验口令散列，更新最近登录时间，返回令牌与可见账户。
@@ -39,6 +40,18 @@ public class PortalService {
      * @return 登录结果
      */
     public LoginVO login(LoginDTO dto) {
+        String loginName = dto.username().trim();
+        // 在册操作员用自己的口令登录，角色取自操作员表；不在册的仍走原来的 bank_user
+        com.chaibank.operator.entity.BankOperator candidate = operatorService.find(loginName);
+        com.chaibank.operator.entity.BankOperator staff =
+                candidate != null && candidate.getPasswordHash() != null
+                        ? operatorService.authenticate(loginName, dto.password()) : null;
+        if (staff != null) {
+            return new LoginVO(tokens.issue(loginName), tokens.expiresInSeconds(),
+                    new LoginVO.UserVO(loginName, staff.getOpName(), staff.getDept(),
+                            portalRoleOf(staff.getRole())),
+                    accountService.listAccounts());
+        }
         BankUser user = users.findByUsername(dto.username().trim())
                 .orElseThrow(() -> new BizException("登录名或口令不正确"));
         if (!"ACTIVE".equals(user.getStatus())) {
@@ -74,6 +87,17 @@ public class PortalService {
         long[] stats = cardAuthService.todayStats();
         return new OverviewVO(accounts, credit, debit, payoutService.pendingCount(),
                 stats[0], stats[1], stats[2]);
+    }
+
+    /** 操作员角色映射成网银角色面。 */
+    private String portalRoleOf(String opRole) {
+        if ("CHECKER".equals(opRole)) {
+            return "CHECKER";
+        }
+        if ("ADMIN".equals(opRole)) {
+            return "ADMIN";
+        }
+        return "OPERATOR";
     }
 
     /** SHA-256 小写十六进制。 */

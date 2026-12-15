@@ -73,6 +73,13 @@ public class OperatorController {
         return ApiResult.ok(null);
     }
 
+    /** 重置口令。 */
+    @PostMapping("/{opNo}/password")
+    public ApiResult<Void> password(@PathVariable String opNo, @RequestParam String value) {
+        service.setPassword(opNo, value);
+        return ApiResult.ok(null);
+    }
+
     /** 授权账户列表。 */
     @GetMapping("/{opNo}/accounts")
     public ApiResult<List<BankOperatorAccount>> accounts(@PathVariable String opNo) {

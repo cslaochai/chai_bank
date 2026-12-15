@@ -18,8 +18,8 @@ const navs = [
   { path: '/accounts', label: '账户与流水', icon: Coin },
   { path: '/transfers', label: '转账与复核', icon: Right },
   { path: '/batch', label: '批量代发', icon: SetUp },
-  { path: '/operators', label: '操作员与权限', icon: UserFilled },
-  { path: '/freezes', label: '冻结与止付', icon: Lock },
+  { path: '/operators', label: '操作员与权限', icon: UserFilled, adminOnly: true },
+  { path: '/freezes', label: '冻结与止付', icon: Lock, adminOnly: true },
   { path: '/payouts', label: '出款业务', icon: Money },
   { path: '/statements', label: '对账单', icon: Document },
   { path: '/ledger', label: '记账分录', icon: Notebook },
@@ -30,9 +30,13 @@ const navs = [
   { path: '/chargebacks', label: '拒付处理', icon: RefreshLeft },
   { path: '/ops', label: '运营与日终', icon: SetUp },
   { path: '/compliance', label: '监管报送', icon: Warning },
-  { path: '/partner-keys', label: '接口密钥', icon: Key }
+  { path: '/partner-keys', label: '接口密钥', icon: Key, adminOnly: true }
 ]
 
+const myRole = computed(() => (auth.user?.role || '').toUpperCase())
+const roleLabel = computed(() => ({ ADMIN: '管理员', CHECKER: '复核员', OPERATOR: '制单员', AUDITOR: '审计' }[myRole.value] || ''))
+/** 维护类菜单只给管理员看，其余角色按业务面展示。 */
+const visibleNavs = computed(() => navs.filter(n => !n.adminOnly || myRole.value === 'ADMIN'))
 onMounted(() => loadAuth())
 
 async function logout() {
@@ -59,7 +63,7 @@ async function logout() {
 
       <nav class="nav">
         <router-link
-          v-for="n in navs"
+          v-for="n in visibleNavs"
           :key="n.path"
           :to="n.path"
           class="nav-item"

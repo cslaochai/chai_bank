@@ -41,6 +41,9 @@ public class BankOperator {
     /** 手机号。 */
     private String phone;
 
+    /** 口令散列（SHA-256），网银登录用。 */
+    private String passwordHash;
+
     /** 本人单笔限额（分）。 */
     private Long singleLimitMinor;
 

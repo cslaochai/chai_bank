@@ -264,6 +264,45 @@ public class OperatorService {
         }
     }
 
+    /**
+     * 重置口令。
+     *
+     * @param opNo     操作员编号
+     * @param rawValue 明文口令，落库前 SHA-256
+     */
+    @Transactional
+    public void setPassword(String opNo, String rawValue) {
+        if (rawValue == null || rawValue.length() < 6) {
+            throw new BizException("口令至少 6 位");
+        }
+        BankOperator op = require(opNo);
+        op.setPasswordHash(Sha.hash(rawValue));
+        op.setUpdatedAt(LocalDateTime.now());
+        operators.updateById(op);
+        log.info("操作员 {} 口令已重置", opNo);
+    }
+
+    /**
+     * 登录校验：在册且正常、口令散列一致才放行。
+     *
+     * @param loginName 登录名
+     * @param rawValue  明文口令
+     * @return 操作员
+     */
+    public BankOperator authenticate(String loginName, String rawValue) {
+        BankOperator op = operators.findByLoginName(loginName).orElse(null);
+        if (op == null || op.getPasswordHash() == null) {
+            throw new BizException("登录名或口令不正确");
+        }
+        if (!Enums.OperatorStatus.ACTIVE.name().equals(op.getStatus())) {
+            throw new BizException("账号已停用，请联系管理员");
+        }
+        if (!Sha.hash(rawValue == null ? "" : rawValue).equals(op.getPasswordHash())) {
+            throw new BizException("登录名或口令不正确");
+        }
+        return op;
+    }
+
     /** 取操作员，不存在或状态异常直接报错。 */
     private BankOperator requireLogin(String loginName) {
         if (loginName == null || loginName.isBlank()) {
