@@ -1,6 +1,7 @@
 package com.chaibank.portal.controller;
 
 import com.baomidou.mybatisplus.core.metadata.IPage;
+import com.chaibank.account.dto.BalancePoint;
 import com.chaibank.account.dto.TxnQuery;
 import com.chaibank.account.entity.BankAccount;
 import com.chaibank.account.entity.BankTxn;
@@ -188,6 +189,13 @@ public class PortalController {
             @RequestParam(required = false) Long maxAmountMinor) {
         return ApiResult.ok(accounts.summaryTxns(
                 new TxnQuery(accountNo, from, to, direction, bizType, keyword, minAmountMinor, maxAmountMinor)));
+    }
+
+    /** 近 N 日日终余额走势。 */
+    @GetMapping("/accounts/{accountNo}/balance-trend")
+    public ApiResult<List<BalancePoint>> balanceTrend(@PathVariable String accountNo,
+                                                      @RequestParam(defaultValue = "7") int days) {
+        return ApiResult.ok(accounts.balanceTrend(accountNo, days));
     }
 
     /** 网银发起出款。 */

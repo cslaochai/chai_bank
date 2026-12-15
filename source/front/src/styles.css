@@ -195,6 +195,26 @@ body {
   border: 1px solid #e3ebf3;
   border-radius: 4px;
 }
+
+/* 账户余额走势：极简折线，不带坐标轴刻度 */
+.spark-box {
+  margin-top: 12px;
+  padding: 10px 12px 4px;
+  border: 1px solid #e3ebf3;
+  border-radius: 4px;
+}
+
+.spark {
+  display: block;
+  width: 100%;
+  height: 64px;
+}
+
+.spark-axis {
+  font-size: 11px;
+  color: var(--his-muted);
+  padding-bottom: 4px;
+}
 .hint { font-size: 12px; color: var(--his-muted); }
 .mt-3 { margin-top: 12px; }
 .mt-4 { margin-top: 16px; }

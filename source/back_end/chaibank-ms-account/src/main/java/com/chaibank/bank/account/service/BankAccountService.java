@@ -1,6 +1,7 @@
 package com.chaibank.account.service;
 
 import com.baomidou.mybatisplus.core.metadata.IPage;
+import com.chaibank.account.dto.BalancePoint;
 import com.chaibank.account.dto.DepositDTO;
 import com.chaibank.account.dto.TxnQuery;
 import com.chaibank.account.entity.BankAccount;
@@ -20,6 +21,8 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.Map;
 
 /** 账户域：余额、流水、入账（清算入账与柜面入金共用）。 */
@@ -73,6 +76,43 @@ public class BankAccountService {
     public List<BankTxn> exportTxns(TxnQuery query, int limit) {
         require(query.accountNo());
         return txns.listForExport(query, limit);
+    }
+
+    /**
+     * 近 N 日余额走势：按日取当天最后一笔流水的记账后余额。
+     *
+     * <p>当日没有动账就沿用上一日，保证曲线上每天都有一个点，
+     * 不会因为周末没交易就断线。区间起点前没有流水时，沿用账户期初（0）。
+     *
+     * @param accountNo 账号
+     * @param days      天数，含今天，限制 1–90
+     * @return 按日期正序的走势点
+     */
+    public List<BalancePoint> balanceTrend(String accountNo, int days) {
+        require(accountNo);
+        int n = Math.max(1, Math.min(days, 90));
+        LocalDate today = LocalDate.now();
+        LocalDate from = today.minusDays(n - 1L);
+        long base = txns.lastBalanceBefore(accountNo, from);
+        Map<LocalDate, long[]> daily = new HashMap<>();
+        for (BankTxn t : txns.listBetween(accountNo, from, today)) {
+            LocalDate d = t.getOccurredAt().toLocalDate();
+            long[] cell = daily.computeIfAbsent(d, k -> new long[]{base, 0});
+            cell[0] = t.getBalanceAfterMinor();
+            cell[1]++;
+        }
+        List<BalancePoint> out = new ArrayList<>(n);
+        long carry = base;
+        for (LocalDate d = from; !d.isAfter(today); d = d.plusDays(1)) {
+            long[] cell = daily.get(d);
+            if (cell != null) {
+                carry = cell[0];
+                out.add(new BalancePoint(d.toString(), carry, (int) cell[1]));
+            } else {
+                out.add(new BalancePoint(d.toString(), carry, 0));
+            }
+        }
+        return out;
     }
 
     /** 某账户某日流水，对账单与 CSV 共用。 */

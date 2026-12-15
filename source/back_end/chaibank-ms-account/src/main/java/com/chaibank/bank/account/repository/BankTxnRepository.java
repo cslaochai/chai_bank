@@ -110,6 +110,15 @@ public class BankTxnRepository extends ServiceImpl<BankTxnMapper, BankTxn> {
                 .orderByAsc(BankTxn::getOccurredAt));
     }
 
+    /** 指定日期区间内的全部流水，按时间正序，供余额走势按日取末笔。 */
+    public List<BankTxn> listBetween(String accountNo, LocalDate from, LocalDate to) {
+        return list(Wrappers.<BankTxn>lambdaQuery()
+                .eq(BankTxn::getAccountNo, accountNo)
+                .ge(BankTxn::getOccurredAt, from.atStartOfDay())
+                .lt(BankTxn::getOccurredAt, to.plusDays(1).atStartOfDay())
+                .orderByAsc(BankTxn::getOccurredAt));
+    }
+
     /** 指定日期之前最后一笔流水的记账后余额，作为对账单期初。 */
     public Long lastBalanceBefore(String accountNo, LocalDate date) {
         BankTxn last = getOne(Wrappers.<BankTxn>lambdaQuery()

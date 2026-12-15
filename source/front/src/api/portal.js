@@ -10,6 +10,9 @@ export default {
   orgs: () => request.get('/portal/orgs'),
   accounts: params => request.get('/portal/accounts', { params }),
   txns: (accountNo, params) => request.get(`/portal/accounts/${accountNo}/txns`, { params }),
+  /** 近 N 日日终余额走势，账户页折线图用。 */
+  balanceTrend: (accountNo, days = 7) =>
+    request.get(`/portal/accounts/${accountNo}/balance-trend`, { params: { days } }),
   /** 筛选条件下的笔数与收支合计。 */
   txnSummary: (accountNo, params) =>
     request.get(`/portal/accounts/${accountNo}/txns/summary`, { params }),

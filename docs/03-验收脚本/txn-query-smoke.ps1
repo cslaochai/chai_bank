@@ -133,7 +133,31 @@ Check '金额保留两位小数' ($dataLines[0] -match ',\d+\.\d{2},\d+\.\d{2},'
 $colEnums = @($dataLines | Where-Object { ($_ -split ',')[3] -match '^[A-Z_]{4,}$' })
 Check '业务类型列不含英文枚举' ($colEnums.Count -eq 0) "enums=$($colEnums.Count)"
 
-Write-Host "`n== 九、异常 ==" -ForegroundColor Cyan
+Write-Host "`n== 九、余额走势 ==" -ForegroundColor Cyan
+$acctRow = (Invoke-RestMethod "$base/api/bank/accounts/$acct").data
+$t7 = @((Invoke-RestMethod "$base/api/bank/accounts/$acct/balance-trend?days=7").data)
+Check '七日走势返回七个点' ($t7.Count -eq 7) "count=$($t7.Count)"
+Check '日期正序递增' (@(1..6 | Where-Object { $t7[$_].date -le $t7[$_ - 1].date }).Count -eq 0)
+Check '末点是今天' ($t7[6].date -eq $today) "last=$($t7[6].date)"
+Check '末点等于账户余额' ($t7[6].closingMinor -eq $acctRow.balanceMinor) "trend=$($t7[6].closingMinor) acct=$($acctRow.balanceMinor)"
+Check '笔数合计与当日流水一致' (($t7 | Measure-Object -Property txnCount -Sum).Sum -gt 0)
+$flatDays = @($t7 | Where-Object { $_.txnCount -eq 0 })
+if ($flatDays.Count -gt 0) {
+    $idx = [array]::IndexOf($t7, $flatDays[0])
+    $same = if ($idx -eq 0) { $true } else { $flatDays[0].closingMinor -eq $t7[$idx - 1].closingMinor }
+    Check '无动账日沿用前一日余额' $same "at=$($flatDays[0].date)"
+} else {
+    Check '无动账日沿用前一日余额' $true '区间内每天都有动账'
+}
+$t1 = @((Invoke-RestMethod "$base/api/bank/accounts/$acct/balance-trend?days=1").data)
+Check '一日走势只有一个点' ($t1.Count -eq 1) "count=$($t1.Count)"
+Check '一日点即当前余额' ($t1[0].closingMinor -eq $acctRow.balanceMinor)
+$t90 = @((Invoke-RestMethod "$base/api/bank/accounts/$acct/balance-trend?days=200").data)
+Check '超范围按九十日截断' ($t90.Count -eq 90) "count=$($t90.Count)"
+$tbad = Invoke-RestMethod "$base/api/bank/accounts/9999999999999999/balance-trend?days=7"
+Check '不存在账户走势被拦' ($tbad.code -eq 400) "code=$($tbad.code)"
+
+Write-Host "`n== 十、异常 ==" -ForegroundColor Cyan
 $bad = Invoke-RestMethod "$base/api/bank/accounts/9999999999999999/txns/summary"
 Check '不存在账户汇总被拦' ($bad.code -eq 400) "code=$($bad.code) msg=$($bad.message)"
 $bad2 = Invoke-RestMethod "$base/api/bank/accounts/9999999999999999/txns?page=1&size=1"

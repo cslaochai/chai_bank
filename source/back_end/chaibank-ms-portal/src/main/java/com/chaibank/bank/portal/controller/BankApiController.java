@@ -1,6 +1,7 @@
 package com.chaibank.portal.controller;
 
 import com.baomidou.mybatisplus.core.metadata.IPage;
+import com.chaibank.account.dto.BalancePoint;
 import com.chaibank.account.dto.DepositDTO;
 import com.chaibank.account.dto.TxnQuery;
 import com.chaibank.account.entity.BankAccount;
@@ -129,6 +130,13 @@ public class BankApiController {
             @RequestParam(required = false) Long maxAmountMinor) {
         return ApiResult.ok(accounts.summaryTxns(new TxnQuery(accountNo, from, to, direction, bizType,
                 keyword, minAmountMinor, maxAmountMinor)));
+    }
+
+    /** 近 N 日日终余额走势，账户页折线图用。 */
+    @GetMapping("/accounts/{accountNo}/balance-trend")
+    public ApiResult<List<BalancePoint>> balanceTrend(@PathVariable String accountNo,
+                                                      @RequestParam(defaultValue = "7") int days) {
+        return ApiResult.ok(accounts.balanceTrend(accountNo, days));
     }
 
     /** 按筛选条件导出明细 CSV。 */

@@ -179,7 +179,7 @@ chai_bank/
 │   └── front/                   Vue 3 网银端，端口 5179
 └── docs/
     ├── 01-初始化DDL/            32 个脚本，48 张表
-    ├── 02-接口清单.md           六十七章，含报文、清算文件、卡片、运营、转账、代发、操作员权限、登录角色、结售汇、定期存款、授信贷款、待办聚合、客户主档、对客开户、活期计息、业务回单、金额大写、对账单打印、还款计划、存款类凭证与账户明细查询导出
+    ├── 02-接口清单.md           六十八章，含报文、清算文件、卡片、运营、转账、代发、操作员权限、登录角色、结售汇、定期存款、授信贷款、待办聚合、客户主档、对客开户、活期计息、业务回单、金额大写、对账单打印、还款计划、存款类凭证、账户明细查询导出与余额走势
     ├── 03-三本账对接.md         平台账 / 通道账 / 银行账怎么对上
     ├── 03-验收脚本/             clearing-smoke / chargeback-smoke / ops-card-smoke / session-sign-sla-smoke / compliance-key-smoke / aml-delivery-export / dictionary-reversal-report / transfer-approval-smoke / batch-payment-smoke / operator-permission-smoke / freeze-smoke / login-role-smoke / fx-smoke / loan-smoke / time-deposit-smoke / todos-smoke / constant-dict-8583-smoke / customer-smoke / account-open-smoke / interest-smoke / receipt-smoke / statement-print-smoke / loan-schedule-smoke / certificate-smoke / txn-query-smoke
     └── shots/                   页面截图
@@ -273,3 +273,5 @@ pwsh -NoProfile -File docs\03-验收脚本\clearing-smoke.ps1
 **存款类凭证**：定期存款页的存单行点「存单」打单位定期存单，账户与流水页的账户卡片点「存款证明」打存款证明。存单给存款人、结算账号、存入金额大小写、存期、利率、起息到期日、利息、自动转存与状态；存续存单的利息按本金 × 年化 ÷ 12 × 期数试算并标「预计到期利息」，已到期或已支取用实际结息金额。存款证明给编号、兹证明段、账户信息表（含余额大小写与可用余额）与有效期，零余额也能出。两页只读快照、不冻结资金，均自带打印样式。`certificate-smoke.ps1` 36 项覆盖两类凭证的字段、金额大写与试算接口对拍、存续与已结清存单的利息标签差异、账户性质与状态中文、零余额与不存在拦截。
 
 **账户明细查询**：账户与流水页的流水区支持按日期区间、方向、业务类型、金额区间与关键字组合筛选，关键字同时匹配流水号、对方户名、对方账号、关联业务号与摘要。上方汇总条随筛选实时给出笔数、收入合计、支出合计与净额，和表格同一套条件。业务类型下拉取字典 `BizType`，与表格里的中文名同源。点「导出」按当前条件下 CSV，文件头给户名、账号、币种、笔数与导出时间，正文列与对账单明细一致，方向与业务类型都是中文，带 BOM 与 CRLF，Excel 直接打开不乱码。「重置」清空条件回到全量。分页、汇总、导出三处共用一份 `TxnQuery`，账户不存在时统一报 `{code:400}`，不再出现查空账号返回 200。`txn-query-smoke.ps1` 53 项覆盖全量汇总自洽、收支方向互补、业务类型与关键字命中、金额区间与倒置、组合条件分页去重、当日区间、CSV 表头与行数对拍、BOM、中文转码与三类异常。
+
+**余额走势**：账户与流水页的流水区上方给一条近 7 / 30 日日终余额折线，右侧标期初、最新余额与区间动账笔数。日终余额取当日最后一笔流水的记账后余额，不新增快照表；当日无动账沿用前一日，曲线不断线。`txn-query-smoke.ps1` 一并覆盖七日点数与日期递增、末点等于账户余额、无动账日沿用、一日与超范围截断、不存在账户拦截。

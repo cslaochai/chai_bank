@@ -61,6 +61,13 @@ async function loadTxns() {
   }
 }
 
+/** 切账户时流水与走势一起刷。 */
+async function selectAccount(no) {
+  current.value = no
+  page.page = 1
+  await Promise.all([loadTxns(), loadTrend()])
+}
+
 /** 查询：条件变了就回第一页。 */
 function search() {
   page.page = 1
@@ -84,11 +91,31 @@ function exportCsv() {
   window.open(portalApi.txnCsvUrl(current.value, queryParams()), '_blank')
 }
 
-async function selectAccount(no) {
-  current.value = no
-  page.page = 1
-  await loadTxns()
+/* ---------- 余额走势 ---------- */
+
+const trendDays = ref(7)
+const trend = ref([])
+
+async function loadTrend() {
+  if (!current.value) return
+  trend.value = await portalApi.balanceTrend(current.value, trendDays.value)
 }
+
+/** 折线点：纵向留 8 的边，横轴按天数均分。 */
+const sparkPoints = computed(() => {
+  const list = trend.value
+  if (list.length < 2) return ''
+  const vals = list.map(p => p.closingMinor)
+  const min = Math.min(...vals)
+  const span = Math.max(Math.max(...vals) - min, 1)
+  return vals
+    .map((v, i) => `${(i / (vals.length - 1)) * 100},${52 - ((v - min) / span) * 44}`)
+    .join(' ')
+})
+
+const trendFirst = computed(() => (trend.value.length ? trend.value[0].closingMinor : 0))
+const trendLast = computed(() => (trend.value.length ? trend.value[trend.value.length - 1].closingMinor : 0))
+const trendTxn = computed(() => trend.value.reduce((s, p) => s + p.txnCount, 0))
 
 function onPage(p) {
   page.page = p
@@ -98,7 +125,7 @@ function onPage(p) {
 onMounted(async () => {
   await loadOrgs()
   await loadAccounts()
-  await loadTxns()
+  await Promise.all([loadTxns(), loadTrend()])
 })
 
 /** 切换法人：重拉账户并回到第一页。 */
@@ -106,7 +133,7 @@ async function switchOrg(v) {
   orgFilter.value = v
   page.page = 1
   await loadAccounts()
-  await loadTxns()
+  await Promise.all([loadTxns(), loadTrend()])
 }
 
 /** 差错冲正：生成反向红字流水，原流水留着不动。 */
@@ -274,6 +301,35 @@ async function closeAccount(a) {
         <span class="hint">{{ current }}</span>
         <div class="spacer" />
         <el-button size="small" @click="exportCsv">导出</el-button>
+      </div>
+
+      <div class="spark-box">
+        <div class="row">
+          <strong>近 {{ trendDays }} 日余额</strong>
+          <el-radio-group v-model="trendDays" size="small" @change="loadTrend">
+            <el-radio-button :value="7">7 日</el-radio-button>
+            <el-radio-button :value="30">30 日</el-radio-button>
+          </el-radio-group>
+          <span class="hint">{{ trendTxn }} 笔动账</span>
+          <div class="spacer" />
+          <span class="hint">
+            期初 {{ amount(trendFirst) }} → 最新 <b>{{ amount(trendLast) }}</b>
+          </span>
+        </div>
+        <svg class="spark" viewBox="0 0 100 56" preserveAspectRatio="none">
+          <polyline
+            :points="sparkPoints"
+            fill="none"
+            stroke="#1269b5"
+            stroke-width="1.5"
+            vector-effect="non-scaling-stroke"
+          />
+        </svg>
+        <div class="row spark-axis">
+          <span>{{ trend[0]?.date }}</span>
+          <div class="spacer" />
+          <span>{{ trend[trend.length - 1]?.date }}</span>
+        </div>
       </div>
 
       <div class="row mt-3" style="flex-wrap: wrap; gap: 8px">
