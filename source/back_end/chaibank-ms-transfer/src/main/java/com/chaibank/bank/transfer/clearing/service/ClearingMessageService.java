@@ -1,6 +1,7 @@
 package com.chaibank.transfer.clearing.service;
 
 import com.chaibank.common.BizException;
+import com.chaibank.common.Enums;
 import com.chaibank.common.IdGen;
 import com.chaibank.transfer.clearing.dto.ClearingMessageDTO;
 import com.chaibank.transfer.clearing.entity.BankClearingMessage;
@@ -39,9 +40,15 @@ import java.util.List;
 public class ClearingMessageService {
 
     /** 报文类型。 */
-    private static final String PAC_008 = "pacs.008";
-    private static final String PAC_002 = "pacs.002";
-    private static final String CAMT_056 = "camt.056";
+    private static final String PAC_008 = Enums.MessageType.PACS_008.code();
+    private static final String PAC_002 = Enums.MessageType.PACS_002.code();
+    private static final String CAMT_056 = Enums.MessageType.CAMT_056.code();
+    private static final String CAMT_029 = Enums.MessageType.CAMT_029.code();
+
+    /** 报文状态。 */
+    private static final String ACSC = Enums.ClearingStatus.ACSC.name();
+    private static final String RJCT = Enums.ClearingStatus.RJCT.name();
+    private static final String PDNG = Enums.ClearingStatus.PDNG.name();
 
     private static final DateTimeFormatter CRE_DT = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss");
 
@@ -94,7 +101,7 @@ public class ClearingMessageService {
         List<BankClearingMessage> rows = messages.listByBizDate(day);
         java.util.Map<String, java.util.Map<String, Object>> buckets = new java.util.LinkedHashMap<>();
         for (BankClearingMessage m : rows) {
-            if (!"pacs.008".equals(m.getMsgType())) {
+            if (!PAC_008.equals(m.getMsgType())) {
                 continue;
             }
             String cur = m.getCurrency() == null ? "CNY" : m.getCurrency();
@@ -115,10 +122,10 @@ public class ClearingMessageService {
             long amt = m.getAmountMinor() == null ? 0L : m.getAmountMinor();
             b.put("total", (int) b.get("total") + 1);
             b.put("totalMinor", (long) b.get("totalMinor") + amt);
-            if ("ACSC".equals(st)) {
+            if (ACSC.equals(st)) {
                 b.put("cleared", (int) b.get("cleared") + 1);
                 b.put("clearedMinor", (long) b.get("clearedMinor") + amt);
-            } else if ("RJCT".equals(st)) {
+            } else if (RJCT.equals(st)) {
                 b.put("rejected", (int) b.get("rejected") + 1);
                 b.put("rejectedMinor", (long) b.get("rejectedMinor") + amt);
             } else {
@@ -205,12 +212,12 @@ public class ClearingMessageService {
                 // 挂满超时时间仍放不出，按排队超时撤销，回 RJCT 避免报文永久挂着
                 if (q.getCreatedAt() != null
                         && q.getCreatedAt().plusMinutes(queueExpireMinutes).isBefore(LocalDateTime.now())) {
-                    msg.setStatus("RJCT");
+                    msg.setStatus(RJCT);
                     msg.setRejectCode("AM04");
                     msg.setRejectReason("排队超时撤销");
                     msg.setUpdatedAt(LocalDateTime.now());
                     messages.updateById(msg);
-                    messages.save(buildAck(msg, "RJCT", "AM04", "排队超时撤销"));
+                    messages.save(buildAck(msg, RJCT, "AM04", "排队超时撤销"));
                     q.setStatus("EXPIRED");
                     q.setReason("排队超时撤销");
                     q.setReleasedAt(LocalDateTime.now());
@@ -224,11 +231,11 @@ public class ClearingMessageService {
             }
             settlement.creditPayee(receiver, q.getAmountMinor(), q.getCurrency(), q.getMsgId(),
                     msg.getDebtorName(), msg.getDebtorAccount());
-            msg.setStatus("ACSC");
+            msg.setStatus(ACSC);
             msg.setRejectReason(outcome == DebitOutcome.OVERDRAFT ? "日间透支" : null);
             msg.setUpdatedAt(LocalDateTime.now());
             messages.updateById(msg);
-            messages.save(buildAck(msg, "ACSC", null, null));
+            messages.save(buildAck(msg, ACSC, null, null));
             q.setStatus("RELEASED");
             q.setReleasedAt(LocalDateTime.now());
             queue.updateById(q);
@@ -292,7 +299,7 @@ public class ClearingMessageService {
         msg.setMac(mac);
         msg.setSignature(signer.sign(xml));
         msg.setSignKeyVersion(signer.activeVersion());
-        msg.setStatus("PDNG");
+        msg.setStatus(PDNG);
         msg.setCreatedAt(LocalDateTime.now());
         msg.setUpdatedAt(LocalDateTime.now());
 
@@ -309,14 +316,14 @@ public class ClearingMessageService {
             queued = outcome == DebitOutcome.INSUFFICIENT;
         }
         if (reject) {
-            msg.setStatus("RJCT");
+            msg.setStatus(RJCT);
             msg.setRejectCode(rejectCode);
             msg.setRejectReason(rejectReason);
         } else if (queued) {
-            msg.setStatus("PDNG");
+            msg.setStatus(PDNG);
             msg.setRejectReason("排队等待清算额度");
         } else {
-            msg.setStatus("ACSC");
+            msg.setStatus(ACSC);
             settlement.creditPayee(receiver, dto.amountMinor(), currency, msgId,
                     dto.debtorName(), dto.debtorAccount());
             if (outcome == DebitOutcome.OVERDRAFT) {
@@ -328,14 +335,14 @@ public class ClearingMessageService {
             enqueue(msg, sender.getParticipantNo(), receiver.getParticipantNo());
         }
 
-        BankClearingMessage ack = buildAck(msg, reject ? "RJCT" : queued ? "PDNG" : "ACSC",
+        BankClearingMessage ack = buildAck(msg, reject ? RJCT : queued ? PDNG : ACSC,
                 rejectCode, rejectReason);
         messages.save(ack);
         if (reject) {
             tickets.auto("CLEARING", msgId, "清算报文被拒 " + rejectCode,
                     rejectReason == null ? "商户/账户校验未通过" : rejectReason,
                     dto.amountMinor(), currency, "CHB-CN", "P3");
-        } else if ("ACSC".equals(msg.getStatus())) {
+        } else if (ACSC.equals(msg.getStatus())) {
             largeReport(msgId, dto.debtorAccount(), dto.creditorName(), dto.amountMinor(), currency);
         }
 
@@ -358,7 +365,7 @@ public class ClearingMessageService {
         if (!PAC_008.equals(origin.getMsgType())) {
             throw new BizException("只有客户汇款报文可以退汇，当前类型：" + origin.getMsgType());
         }
-        if (!"ACSC".equals(origin.getStatus())) {
+        if (!ACSC.equals(origin.getStatus())) {
             throw new BizException("报文当前状态不可退汇：" + origin.getStatus());
         }
         if (origin.getCreatedAt() != null
@@ -387,7 +394,7 @@ public class ClearingMessageService {
         cxl.setCreditorAccount(origin.getCreditorAccount());
         cxl.setValueDate(origin.getValueDate());
         cxl.setChargeBearer(origin.getChargeBearer());
-        cxl.setStatus("ACSC");
+        cxl.setStatus(ACSC);
         cxl.setRefMsgId(origin.getMsgId());
         cxl.setRejectCode(code);
         cxl.setRejectReason(returnReason(code));
@@ -402,7 +409,7 @@ public class ClearingMessageService {
         // 退汇申请处理回执：camt.029 告知发起方「已按请求撤销」
         messages.save(buildResolution(cxl, origin));
 
-        origin.setStatus("RJCT");
+        origin.setStatus(RJCT);
         origin.setRejectCode(code);
         origin.setRejectReason("退汇：" + returnReason(code));
         origin.setUpdatedAt(LocalDateTime.now());
@@ -552,7 +559,7 @@ public class ClearingMessageService {
         BankClearingMessage res = new BankClearingMessage();
         res.setMsgId(msgId);
         res.setBizMsgId(origin.getBizMsgId());
-        res.setMsgType("camt.029");
+        res.setMsgType(CAMT_029);
         res.setSessionNo(cxl.getSessionNo());
         res.setSenderNo(cxl.getSenderNo());
         res.setSenderBic(cxl.getSenderBic());
@@ -561,7 +568,7 @@ public class ClearingMessageService {
         res.setAmountMinor(origin.getAmountMinor());
         res.setCurrency(origin.getCurrency());
         res.setValueDate(origin.getValueDate());
-        res.setStatus("ACSC");
+        res.setStatus(ACSC);
         res.setRefMsgId(cxl.getMsgId());
         res.setPayload(xml);
         res.setMac(mac(xml));

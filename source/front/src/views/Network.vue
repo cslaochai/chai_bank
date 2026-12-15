@@ -26,6 +26,23 @@ const fieldScope = ref('')
 const fields = ref([])
 const fieldSummary = ref(null)
 
+/** 按字典真实组包/解包：发出去的报文长什么样，在这里一眼看到。 */
+const packForm = reactive({
+  mti: '0200',
+  withMac: true,
+  fields: {
+    2: '4242424242424242',
+    3: '000000',
+    4: '000000012345',
+    11: '000123',
+    41: 'TERM0001',
+    42: 'MERCHANT0000001',
+    49: '156'
+  },
+  result: null
+})
+const parseForm = reactive({ message: '', verifyMac: true, result: null })
+
 async function loadFields() {
   fields.value = await portalApi.isoFields(fieldScope.value || undefined)
   fieldSummary.value = await portalApi.isoFieldSummary()
@@ -94,6 +111,29 @@ async function viewFile(row) {
 function copy(text) {
   navigator.clipboard?.writeText(text || '')
   ElMessage.success('已复制')
+}
+
+/** 组包：域值校验按字典来，超长、非数字、二进制奇数位都会直接报错。 */
+async function runPack() {
+  packForm.result = await portalApi.iso8583Pack({
+    mti: packForm.mti,
+    withMac: packForm.withMac,
+    fields: packForm.fields
+  })
+  parseForm.message = packForm.result.hex
+  ElMessage.success(`组包成功：${packForm.result.bytes} 字节，位图 ${packForm.result.bitmap}`)
+}
+
+/** 解包：hex 与可读报文都吃得下，MAC 自动校验。 */
+async function runParse() {
+  if (!parseForm.message.trim()) {
+    ElMessage.warning('把报文贴进来')
+    return
+  }
+  parseForm.result = await portalApi.iso8583Parse({
+    message: parseForm.message.trim(),
+    verifyMac: parseForm.verifyMac
+  })
 }
 
 onMounted(async () => {
@@ -210,6 +250,77 @@ onMounted(async () => {
           </template>
         </el-table-column>
       </el-table>
+    </div>
+
+    <div class="card">
+      <div class="row">
+        <div class="sub" style="flex: 1">
+          8583 组包 / 解包
+          <span class="muted">· 域长度与类型全部读 bank_iso8583_field，改字典即改报文</span>
+        </div>
+        <el-input v-model="packForm.mti" style="width: 110px" placeholder="0200" />
+        <el-switch v-model="packForm.withMac" active-text="打 DE128 MAC" />
+        <el-button type="primary" @click="runPack">组包</el-button>
+      </div>
+
+      <div v-if="packForm.result" class="hexbox">
+        <div class="hexline">
+          <span class="tag">位图</span>
+          <code>{{ packForm.result.bitmap }}</code>
+        </div>
+        <div class="hexline">
+          <span class="tag">报文</span>
+          <code>{{ packForm.result.message }}</code>
+          <el-button link type="primary" @click="copy(packForm.result.message)">复制</el-button>
+        </div>
+        <div class="hexline">
+          <span class="tag">HEX</span>
+          <code>{{ packForm.result.hex }}</code>
+          <el-button link type="primary" @click="copy(packForm.result.hex)">复制</el-button>
+        </div>
+        <div class="hexline">
+          <span class="tag mac">DE128 MAC</span>
+          <code>{{ packForm.result.mac || '未打 MAC' }}</code>
+          <span class="muted">{{ packForm.result.bytes }} 字节</span>
+        </div>
+        <el-table :data="Object.values(packForm.result.fields)" size="small" style="margin-top: 8px">
+          <el-table-column prop="fieldNo" label="域" width="70" />
+          <el-table-column prop="name" label="名称" width="200" />
+          <el-table-column prop="value" label="值" min-width="240" />
+        </el-table>
+      </div>
+
+      <div class="maccheck">
+        <div class="muted">解包：贴 hex 或可读报文，按字典还原每个域并校验 MAC</div>
+        <el-input
+          v-model="parseForm.message"
+          type="textarea"
+          :rows="3"
+          placeholder="30323030F0... 或 0200F0..."
+        />
+        <div class="row">
+          <el-switch v-model="parseForm.verifyMac" active-text="校验 MAC" />
+          <el-button @click="runParse">解包</el-button>
+          <span v-if="parseForm.result" class="muted">
+            MTI <b>{{ parseForm.result.mti }}</b> ·
+            {{ parseForm.result.bytes }} 字节 ·
+            MAC
+            <b :class="parseForm.result.macValid === false ? 'bad' : 'ok'">
+              {{ parseForm.result.macValid === null ? '未校验' : parseForm.result.macValid ? '通过' : '不通过' }}
+            </b>
+          </span>
+        </div>
+        <el-table
+          v-if="parseForm.result"
+          :data="Object.values(parseForm.result.fields)"
+          size="small"
+          style="margin-top: 8px"
+        >
+          <el-table-column prop="fieldNo" label="域" width="70" />
+          <el-table-column prop="name" label="名称" width="200" />
+          <el-table-column prop="value" label="值" min-width="240" />
+        </el-table>
+      </div>
     </div>
 
     <div class="card">

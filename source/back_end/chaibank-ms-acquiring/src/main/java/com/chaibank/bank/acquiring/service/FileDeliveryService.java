@@ -4,6 +4,7 @@ import com.chaibank.acquiring.entity.BankFileDelivery;
 import com.chaibank.acquiring.entity.BankSettleFile;
 import com.chaibank.acquiring.repository.BankFileDeliveryRepository;
 import com.chaibank.common.BizException;
+import com.chaibank.common.Enums;
 import com.chaibank.common.IdGen;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -54,7 +55,7 @@ public class FileDeliveryService {
         d.setFileSize(f.getContent() == null ? 0 : f.getContent().getBytes().length);
         d.setChecksum(f.getChecksum());
         d.setChannel("SFTP");
-        d.setStatus("PENDING");
+        d.setStatus(Enums.DeliveryStatus.PENDING.name());
         d.setRetryCount(0);
         d.setCreatedAt(LocalDateTime.now());
         d.setUpdatedAt(LocalDateTime.now());
@@ -72,10 +73,11 @@ public class FileDeliveryService {
     @Transactional
     public BankFileDelivery send(String deliveryNo) {
         BankFileDelivery d = require(deliveryNo);
-        if (!"PENDING".equals(d.getStatus()) && !"FAILED".equals(d.getStatus())) {
+        if (!Enums.DeliveryStatus.PENDING.name().equals(d.getStatus())
+                && !Enums.DeliveryStatus.FAILED.name().equals(d.getStatus())) {
             throw new BizException("只有待投或失败的记录可以投递：" + deliveryNo);
         }
-        d.setStatus("SENT");
+        d.setStatus(Enums.DeliveryStatus.SENT.name());
         d.setSentAt(LocalDateTime.now());
         d.setRemark(null);
         d.setUpdatedAt(LocalDateTime.now());
@@ -93,10 +95,10 @@ public class FileDeliveryService {
     @Transactional
     public BankFileDelivery ack(String deliveryNo) {
         BankFileDelivery d = require(deliveryNo);
-        if (!"SENT".equals(d.getStatus())) {
+        if (!Enums.DeliveryStatus.SENT.name().equals(d.getStatus())) {
             throw new BizException("只有已投递的记录可以回执：" + deliveryNo);
         }
-        d.setStatus("ACKED");
+        d.setStatus(Enums.DeliveryStatus.ACKED.name());
         d.setAckedAt(LocalDateTime.now());
         d.setUpdatedAt(LocalDateTime.now());
         deliveries.updateById(d);
@@ -113,10 +115,10 @@ public class FileDeliveryService {
     @Transactional
     public BankFileDelivery fail(String deliveryNo, String reason) {
         BankFileDelivery d = require(deliveryNo);
-        if (!"SENT".equals(d.getStatus())) {
+        if (!Enums.DeliveryStatus.SENT.name().equals(d.getStatus())) {
             throw new BizException("只有已投递的记录可以置失败：" + deliveryNo);
         }
-        d.setStatus("FAILED");
+        d.setStatus(Enums.DeliveryStatus.FAILED.name());
         d.setRemark(reason == null || reason.isBlank() ? "对端未返回回执" : reason);
         d.setUpdatedAt(LocalDateTime.now());
         deliveries.updateById(d);
@@ -132,10 +134,10 @@ public class FileDeliveryService {
     @Transactional
     public BankFileDelivery retry(String deliveryNo) {
         BankFileDelivery d = require(deliveryNo);
-        if (!"FAILED".equals(d.getStatus())) {
+        if (!Enums.DeliveryStatus.FAILED.name().equals(d.getStatus())) {
             throw new BizException("只有失败的记录可以重投：" + deliveryNo);
         }
-        d.setStatus("SENT");
+        d.setStatus(Enums.DeliveryStatus.SENT.name());
         d.setRetryCount((d.getRetryCount() == null ? 0 : d.getRetryCount()) + 1);
         d.setSentAt(LocalDateTime.now());
         d.setUpdatedAt(LocalDateTime.now());
@@ -152,8 +154,8 @@ public class FileDeliveryService {
     /** 各状态计数。 */
     public Map<String, Long> summary() {
         Map<String, Long> m = new LinkedHashMap<>();
-        for (String s : List.of("PENDING", "SENT", "ACKED", "FAILED")) {
-            m.put(s, deliveries.countByStatus(s));
+        for (Enums.DeliveryStatus s : Enums.DeliveryStatus.values()) {
+            m.put(s.name(), deliveries.countByStatus(s.name()));
         }
         return m;
     }

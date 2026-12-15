@@ -1,8 +1,9 @@
 <script setup>
-import { onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import portalApi from '@/api/portal'
 import { money, time } from '@/lib/format'
+import { dictOptions, dictText, useDicts } from '@/lib/dict'
 
 const day = ref(null)
 const history = ref([])
@@ -24,7 +25,9 @@ const CATEGORY_TEXT = {
   CARD: '卡片',
   OTHER: '其他'
 }
-const STATUS_TEXT = { OPEN: '待处理', PROCESSING: '处理中', RESOLVED: '已解决', CLOSED: '已关闭' }
+const dicts = useDicts()
+const statusText = code => dictText(dicts.value, 'TicketStatus', code)
+const statusOptions = computed(() => dictOptions(dicts.value, 'TicketStatus'))
 const STATUS_TYPE = { OPEN: 'danger', PROCESSING: 'warning', RESOLVED: 'success', CLOSED: 'info' }
 
 const form = reactive({
@@ -231,7 +234,7 @@ onMounted(async () => {
           <el-option v-for="(v, k) in CATEGORY_TEXT" :key="k" :label="v" :value="k" />
         </el-select>
         <el-select v-model="statusFilter" placeholder="全部状态" clearable style="width: 120px; margin-right: 8px" @change="loadTickets">
-          <el-option v-for="(v, k) in STATUS_TEXT" :key="k" :label="v" :value="k" />
+          <el-option v-for="o in statusOptions" :key="o.code" :label="o.label" :value="o.code" />
         </el-select>
         <el-button type="primary" @click="form.open = true">新建工单</el-button>
       </div>
@@ -258,7 +261,7 @@ onMounted(async () => {
         <el-table-column prop="assignee" label="处理人" width="90" />
         <el-table-column label="状态" width="90">
           <template #default="{ row }">
-            <el-tag :type="STATUS_TYPE[row.status]" size="small">{{ STATUS_TEXT[row.status] }}</el-tag>
+            <el-tag :type="STATUS_TYPE[row.status]" size="small">{{ statusText(row.status) }}</el-tag>
           </template>
         </el-table-column>
         <el-table-column label="创建时间" width="150">

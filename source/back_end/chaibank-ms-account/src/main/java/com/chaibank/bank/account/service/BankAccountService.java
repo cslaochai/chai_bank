@@ -114,7 +114,7 @@ public class BankAccountService {
     }
 
     /** 冲正业务类型，红字流水的 bizType 固定为它。 */
-    public static final String BIZ_REVERSAL = "REVERSAL";
+    public static final String BIZ_REVERSAL = Enums.BizType.REVERSAL.name();
 
     /**
      * 差错冲正：按原流水生成一笔反向红字流水，原流水不动，记账域补红字分录。

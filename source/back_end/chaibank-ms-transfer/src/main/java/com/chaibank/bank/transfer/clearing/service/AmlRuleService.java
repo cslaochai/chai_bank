@@ -1,5 +1,6 @@
 package com.chaibank.transfer.clearing.service;
 
+import com.chaibank.common.Enums;
 import com.chaibank.ops.compliance.dto.ReportDTO;
 import com.chaibank.ops.compliance.entity.BankRegulatoryReport;
 import com.chaibank.ops.compliance.service.ComplianceService;
@@ -48,7 +49,8 @@ public class AmlRuleService {
     public int scan(LocalDate bizDate) {
         LocalDate day = bizDate == null ? LocalDate.now() : bizDate;
         List<BankClearingMessage> today = messages.listByBizDate(day).stream()
-                .filter(m -> "pacs.008".equals(m.getMsgType()) && "ACSC".equals(m.getStatus()))
+                .filter(m -> Enums.MessageType.PACS_008.code().equals(m.getMsgType())
+                        && Enums.ClearingStatus.ACSC.name().equals(m.getStatus()))
                 .filter(m -> m.getAmountMinor() != null && m.getAmountMinor() < largeThresholdMinor)
                 .toList();
         Map<String, List<BankClearingMessage>> byDebtor = today.stream()
@@ -65,7 +67,7 @@ public class AmlRuleService {
             String account = e.getKey();
             String refNo = "AML" + day.toString().replace("-", "")
                     + account.substring(Math.max(0, account.length() - 4));
-            if (compliance.exists("SUSPICIOUS", refNo)) {
+            if (compliance.exists(Enums.ReportType.SUSPICIOUS.name(), refNo)) {
                 continue;
             }
             BankRegulatoryReport r = compliance.reportSuspicious(new ReportDTO(account,

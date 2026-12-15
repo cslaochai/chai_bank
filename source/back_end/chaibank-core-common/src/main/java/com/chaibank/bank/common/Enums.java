@@ -1,6 +1,11 @@
 package com.chaibank.common;
 
-/** 银行侧枚举：账户类型、借贷方向、业务类型、出款状态、授权结果。 */
+/**
+ * 银行侧枚举：状态、类型、业务口径集中在这里。
+ *
+ * <p>库里落的是枚举名（varchar），含义只在枚举上维护一处；
+ * 前端下拉与展示通过 {@code /api/bank/meta/dicts} 取，不再各页各写一份中文映射。
+ */
 public final class Enums {
 
     private Enums() {
@@ -9,42 +14,430 @@ public final class Enums {
     /** 账户类型。 */
     public enum AccountType {
         /** 人民币备付金户。 */
-        PIA_CNY,
+        PIA_CNY("人民币备付金户"),
         /** 外汇备付金户。 */
-        PIA_FX,
+        PIA_FX("外汇备付金户"),
         /** 结算资金池。 */
-        SETTLE_POOL,
+        SETTLE_POOL("结算资金池"),
         /** 自有营运户。 */
-        OPERATING,
+        OPERATING("营运户"),
         /** 商户结算户。 */
-        MERCHANT_SETTLE
+        MERCHANT_SETTLE("商户结算户");
+
+        private final String label;
+
+        AccountType(String label) {
+            this.label = label;
+        }
+
+        /** 中文名。 */
+        public String label() {
+            return label;
+        }
     }
 
     /** 借贷方向。 */
     public enum Direction {
-        CREDIT, DEBIT
+        CREDIT("收入"),
+        DEBIT("支出");
+
+        private final String label;
+
+        Direction(String label) {
+            this.label = label;
+        }
+
+        /** 中文名。 */
+        public String label() {
+            return label;
+        }
     }
 
     /** 流水业务类型。 */
     public enum BizType {
         /** 开户期初。 */
-        OPENING,
+        OPENING("期初余额"),
         /** 收单清算入账。 */
-        ACQUIRING_SETTLE,
+        ACQUIRING_SETTLE("收单清算入账"),
         /** 出款扣账。 */
-        PAYOUT,
+        PAYOUT("出款"),
         /** 出款退汇入账。 */
-        PAYOUT_RETURN,
+        PAYOUT_RETURN("出款退汇"),
         /** 内部划转。 */
-        TRANSFER,
+        TRANSFER("内部划转"),
         /** 手续费。 */
-        FEE,
+        FEE("手续费"),
         /** 柜面入金。 */
-        DEPOSIT
+        DEPOSIT("柜面入金"),
+        /** 清算付款腿。 */
+        CLEARING_SEND("清算付款"),
+        /** 清算收款腿。 */
+        CLEARING_RECEIVE("清算收款"),
+        /** 轧差净额结算。 */
+        CLEARING_NET("轧差结算"),
+        /** 退汇冲回。 */
+        CLEARING_RETURN("退汇冲回"),
+        /** 卡授权扣款。 */
+        CARD_AUTH("卡授权扣款"),
+        /** 卡请款。 */
+        CARD_CAPTURE("卡请款"),
+        /** 卡退款。 */
+        CARD_REFUND("卡退款"),
+        /** 卡充值。 */
+        CARD_TOPUP("卡充值"),
+        /** 拒付收单行出账。 */
+        CARD_CHARGEBACK_DEBIT("拒付出账"),
+        /** 拒付发卡行入账。 */
+        CARD_CHARGEBACK_CREDIT("拒付入账"),
+        /** 差错冲正红字。 */
+        REVERSAL("冲正红字");
+
+        private final String label;
+
+        BizType(String label) {
+            this.label = label;
+        }
+
+        /** 中文名。 */
+        public String label() {
+            return label;
+        }
     }
 
     /** 出款状态。 */
     public enum PayoutStatus {
-        ACCEPTED, PROCESSING, SUCCESS, RETURNED
+        ACCEPTED("已受理"),
+        PROCESSING("处理中"),
+        SUCCESS("已成功"),
+        RETURNED("已退汇");
+
+        private final String label;
+
+        PayoutStatus(String label) {
+            this.label = label;
+        }
+
+        /** 中文名。 */
+        public String label() {
+            return label;
+        }
+    }
+
+    /** ISO 20022 报文类型。 */
+    public enum MessageType {
+        PACS_008("pacs.008", "客户汇款"),
+        PACS_002("pacs.002", "支付状态回执"),
+        CAMT_056("camt.056", "退汇申请"),
+        CAMT_029("camt.029", "调查结果");
+
+        private final String code;
+        private final String label;
+
+        MessageType(String code, String label) {
+            this.code = code;
+            this.label = label;
+        }
+
+        /** 报文类型码，如 pacs.008。 */
+        public String code() {
+            return code;
+        }
+
+        /** 中文名。 */
+        public String label() {
+            return label;
+        }
+
+        /** 按类型码找枚举，找不到返回 null。 */
+        public static MessageType of(String code) {
+            for (MessageType t : values()) {
+                if (t.code.equals(code)) {
+                    return t;
+                }
+            }
+            return null;
+        }
+    }
+
+    /** 清算报文状态。 */
+    public enum ClearingStatus {
+        PDNG("处理中"),
+        ACSC("已清算"),
+        RJCT("已拒绝");
+
+        private final String label;
+
+        ClearingStatus(String label) {
+            this.label = label;
+        }
+
+        /** 中文名。 */
+        public String label() {
+            return label;
+        }
+    }
+
+    /** 清算场次窗口。 */
+    public enum SessionWindow {
+        DAYTIME("日间实时", "16:30", "D"),
+        END_OF_DAY("日终批量", "20:00", "E"),
+        NEXT_DAY("次日场次", "23:59", "N");
+
+        private final String label;
+        private final String cutTime;
+        private final String suffix;
+
+        SessionWindow(String label, String cutTime, String suffix) {
+            this.label = label;
+            this.cutTime = cutTime;
+            this.suffix = suffix;
+        }
+
+        /** 中文名。 */
+        public String label() {
+            return label;
+        }
+
+        /** 默认截止时间 hh:mm，可由配置覆盖。 */
+        public String defaultCutTime() {
+            return cutTime;
+        }
+
+        /** 场次号后缀。 */
+        public String suffix() {
+            return suffix;
+        }
+
+        /** 配置键后缀，如 daytime。 */
+        public String configKey() {
+            return name().toLowerCase();
+        }
+    }
+
+    /** 清算文件投递状态。 */
+    public enum DeliveryStatus {
+        PENDING("待投"),
+        SENT("已投"),
+        ACKED("已回执"),
+        FAILED("投递失败");
+
+        private final String label;
+
+        DeliveryStatus(String label) {
+            this.label = label;
+        }
+
+        /** 中文名。 */
+        public String label() {
+            return label;
+        }
+    }
+
+    /** 清算文件状态。 */
+    public enum SettleFileStatus {
+        GENERATED("已生成"),
+        CREDITED("已入账"),
+        SUPERSEDED("已被更正版取代");
+
+        private final String label;
+
+        SettleFileStatus(String label) {
+            this.label = label;
+        }
+
+        /** 中文名。 */
+        public String label() {
+            return label;
+        }
+    }
+
+    /** 卡品牌。 */
+    public enum CardBrand {
+        UNIONPAY("银联"),
+        VISA("VISA");
+
+        private final String label;
+
+        CardBrand(String label) {
+            this.label = label;
+        }
+
+        /** 中文名。 */
+        public String label() {
+            return label;
+        }
+    }
+
+    /** 监管报送类型。 */
+    public enum ReportType {
+        LARGE("大额交易"),
+        SUSPICIOUS("可疑交易");
+
+        private final String label;
+
+        ReportType(String label) {
+            this.label = label;
+        }
+
+        /** 中文名。 */
+        public String label() {
+            return label;
+        }
+    }
+
+    /** 监管报送状态。 */
+    public enum ReportStatus {
+        PENDING("待报送"),
+        SUBMITTED("已报送"),
+        ACCEPTED("监管已受理");
+
+        private final String label;
+
+        ReportStatus(String label) {
+            this.label = label;
+        }
+
+        /** 中文名。 */
+        public String label() {
+            return label;
+        }
+    }
+
+    /** 拒付阶段。 */
+    public enum ChargebackStage {
+        FIRST("首次拒付"),
+        REPRESENTMENT("收单行申驳"),
+        ARBITRATION("仲裁");
+
+        private final String label;
+
+        ChargebackStage(String label) {
+            this.label = label;
+        }
+
+        /** 中文名。 */
+        public String label() {
+            return label;
+        }
+    }
+
+    /** 拒付状态。 */
+    public enum ChargebackStatus {
+        INITIATED("待收单行答复"),
+        ACCEPTED("拒付成立"),
+        REJECTED("已申驳"),
+        ARBITRATED("仲裁成立"),
+        CLOSED("已关闭");
+
+        private final String label;
+
+        ChargebackStatus(String label) {
+            this.label = label;
+        }
+
+        /** 中文名。 */
+        public String label() {
+            return label;
+        }
+    }
+
+    /** 差错工单状态。 */
+    public enum TicketStatus {
+        OPEN("待处理"),
+        PROCESSING("处理中"),
+        RESOLVED("已解决"),
+        CLOSED("已关闭");
+
+        private final String label;
+
+        TicketStatus(String label) {
+            this.label = label;
+        }
+
+        /** 中文名。 */
+        public String label() {
+            return label;
+        }
+    }
+
+    /** 工单优先级：时限由配置给，默认 P1 2h、P2 8h、P3 24h。 */
+    public enum TicketPriority {
+        P1("紧急", 2),
+        P2("高", 8),
+        P3("普通", 24);
+
+        private final String label;
+        private final int defaultSlaHours;
+
+        TicketPriority(String label, int defaultSlaHours) {
+            this.label = label;
+            this.defaultSlaHours = defaultSlaHours;
+        }
+
+        /** 中文名。 */
+        public String label() {
+            return label;
+        }
+
+        /** 默认答复时限（小时），可被配置覆盖。 */
+        public int defaultSlaHours() {
+            return defaultSlaHours;
+        }
+    }
+    /** 授权结果。 */
+    public enum AuthResult {
+        APPROVED("批准"),
+        DECLINED("拒绝"),
+        THREE_DS("转 3DS 验证"),
+        VOIDED("已撤销");
+
+        private final String label;
+
+        AuthResult(String label) {
+            this.label = label;
+        }
+
+        /** 中文名。 */
+        public String label() {
+            return label;
+        }
+    }
+
+    /** 卡片状态。 */
+    public enum CardStatus {
+        ACTIVE("正常"),
+        FROZEN("冻结"),
+        CLOSED("销户");
+
+        private final String label;
+
+        CardStatus(String label) {
+            this.label = label;
+        }
+
+        /** 中文名。 */
+        public String label() {
+            return label;
+        }
+    }
+
+    /** 授权类型。 */
+    public enum AuthType {
+        AUTH("消费授权"),
+        PRE_AUTH("预授权"),
+        CAPTURE("请款"),
+        REFUND("退款"),
+        TOPUP("充值");
+
+        private final String label;
+
+        AuthType(String label) {
+            this.label = label;
+        }
+
+        /** 中文名。 */
+        public String label() {
+            return label;
+        }
     }
 }

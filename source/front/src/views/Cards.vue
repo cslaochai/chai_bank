@@ -3,6 +3,7 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import portalApi from '@/api/portal'
 import { money, time } from '@/lib/format'
+import { dictText, useDicts } from '@/lib/dict'
 
 const rows = ref([])
 const bins = ref([])
@@ -10,7 +11,8 @@ const loading = ref(false)
 const orgFilter = ref('')
 const statusFilter = ref('')
 
-const STATUS_TEXT = { ACTIVE: '正常', FROZEN: '已冻结', CLOSED: '已销卡' }
+const dicts = useDicts()
+const statusText = code => dictText(dicts.value, 'CardStatus', code)
 const STATUS_TYPE = { ACTIVE: 'success', FROZEN: 'warning', CLOSED: 'info' }
 
 const form = reactive({
@@ -156,7 +158,7 @@ onMounted(async () => {
         </el-table-column>
         <el-table-column label="状态" width="100">
           <template #default="{ row }">
-            <el-tag :type="STATUS_TYPE[row.status]" size="small">{{ STATUS_TEXT[row.status] }}</el-tag>
+            <el-tag :type="STATUS_TYPE[row.status]" size="small">{{ statusText(row.status) }}</el-tag>
           </template>
         </el-table-column>
         <el-table-column label="开卡时间" width="150">

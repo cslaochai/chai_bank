@@ -95,22 +95,27 @@ export default {
   cardTopup: (masked, amountMinor, refNo) =>
     request.post(`/bank/cards/${masked}/topup`, null, { params: { amountMinor, refNo } }),
   /** 营业日。 */
-  businessDate: () => request.get('/business-date'),
-  businessDateHistory: limit => request.get('/business-date/history', { params: { limit } }),
-  cutBusinessDate: operator => request.post('/business-date/cut', null, { params: { operator } }),
+  businessDate: () => request.get('/bank/business-date'),
+  businessDateHistory: limit => request.get('/bank/business-date/history', { params: { limit } }),
+  cutBusinessDate: operator => request.post('/bank/business-date/cut', null, { params: { operator } }),
   /** 差错工单。 */
-  tickets: params => request.get('/tickets', { params }),
-  ticketSummary: () => request.get('/tickets/summary'),
-  createTicket: body => request.post('/tickets', body),
-  assignTicket: (no, assignee) => request.post(`/tickets/${no}/assign`, null, { params: { assignee } }),
-  resolveTicket: (no, resolution) => request.post(`/tickets/${no}/resolve`, null, { params: { resolution } }),
-  closeTicket: no => request.post(`/tickets/${no}/close`),
-  overdueTickets: () => request.get('/tickets/overdue'),
-  slaScan: () => request.post('/tickets/sla/scan'),
+  tickets: params => request.get('/bank/tickets', { params }),
+  ticketSummary: () => request.get('/bank/bank/tickets/summary'),
+  createTicket: body => request.post('/bank/tickets', body),
+  assignTicket: (no, assignee) => request.post(`/bank/tickets/${no}/assign`, null, { params: { assignee } }),
+  resolveTicket: (no, resolution) => request.post(`/bank/tickets/${no}/resolve`, null, { params: { resolution } }),
+  closeTicket: no => request.post(`/bank/tickets/${no}/close`),
+  overdueTickets: () => request.get('/bank/bank/tickets/overdue'),
+  slaScan: () => request.post('/bank/bank/tickets/sla/scan'),
   /** 卡组织字典。 */
   isoFields: scope => request.get('/bank/network/fields', { params: { scope } }),
   isoFieldSummary: () => request.get('/bank/network/fields/summary'),
   chargebackReasons: brand => request.get('/bank/cards/chargebacks/reasons', { params: { brand } }),
+  /** 8583 按字典真实组包与解包。 */
+  iso8583Pack: body => request.post('/bank/network/8583/pack', body),
+  iso8583Parse: body => request.post('/bank/network/8583/parse', body),
+  /** 全量数据字典（枚举 code + label）。 */
+  dicts: () => request.get('/bank/meta/dicts'),
   /** 多币种清算汇总。 */
   currencyReport: bizDate => request.get('/bank/clearing/report/currencies', { params: { bizDate } }),
   /** 差错冲正。 */

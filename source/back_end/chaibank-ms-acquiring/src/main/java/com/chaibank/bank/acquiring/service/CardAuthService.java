@@ -8,6 +8,7 @@ import com.chaibank.acquiring.iso.IsoAuthMessages;
 import com.chaibank.acquiring.repository.CardAuthRepository;
 import com.chaibank.acquiring.vo.AuthVO;
 import com.chaibank.common.BizException;
+import com.chaibank.common.Enums;
 import com.chaibank.common.IdGen;
 import com.chaibank.org.entity.BankOrg;
 import com.chaibank.org.service.BankOrgService;
@@ -88,7 +89,7 @@ public class CardAuthService {
         auth.setLifecycle("NONE");
         auth.setCreatedAt(LocalDateTime.now());
         decide(auth, digits, dto.amountMinor(), org);
-        if ("PRE_AUTH".equals(authType) && "APPROVED".equals(auth.getResult())) {
+        if ("PRE_AUTH".equals(authType) && Enums.AuthResult.APPROVED.name().equals(auth.getResult())) {
             auth.setLifecycle("OPEN");
         }
         attachIso(auth);
@@ -133,7 +134,7 @@ public class CardAuthService {
         cap.setRelatedAuthNo(authNo);
         cap.setCapturedMinor(0L);
         cap.setLifecycle("NONE");
-        cap.setResult("APPROVED");
+        cap.setResult(Enums.AuthResult.APPROVED.name());
         cap.setResponseCode("00");
         cap.setResponseMsg("请款成功，实际扣款 " + amount + " 分");
         cap.setCreatedAt(LocalDateTime.now());
@@ -172,7 +173,7 @@ public class CardAuthService {
         if ("CLOSED".equals(auth.getLifecycle())) {
             throw new BizException("该笔已全额请款结清，不能撤销");
         }
-        if (!"APPROVED".equals(auth.getResult())) {
+        if (!Enums.AuthResult.APPROVED.name().equals(auth.getResult())) {
             throw new BizException("只有已批准的授权可以撤销，当前结果：" + auth.getResult());
         }
         auth.setLifecycle("VOIDED");
@@ -192,11 +193,11 @@ public class CardAuthService {
     public AuthVO resolveChallenge(String authNo, boolean approve) {
         CardAuth auth = auths.findByAuthNo(authNo)
                 .orElseThrow(() -> new BizException("授权流水不存在：" + authNo));
-        if (!"THREE_DS".equals(auth.getResult())) {
+        if (!Enums.AuthResult.THREE_DS.name().equals(auth.getResult())) {
             throw new BizException("该笔授权不需要 3DS 挑战，当前结果：" + auth.getResult());
         }
         if (approve) {
-            auth.setResult("APPROVED");
+            auth.setResult(Enums.AuthResult.APPROVED.name());
             auth.setResponseCode("00");
             auth.setResponseMsg("3DS 认证通过，授权批准");
             if ("PRE_AUTH".equals(auth.getAuthType())) {
@@ -210,7 +211,7 @@ public class CardAuthService {
                 });
             }
         } else {
-            auth.setResult("DECLINED");
+            auth.setResult(Enums.AuthResult.DECLINED.name());
             auth.setResponseCode("05");
             auth.setResponseMsg("3DS 认证失败，发卡行拒绝");
         }
@@ -240,7 +241,7 @@ public class CardAuthService {
         if (!"PRE_AUTH".equals(auth.getAuthType())) {
             throw new BizException("该笔不是预授权，不能请款：" + authNo);
         }
-        if (!"APPROVED".equals(auth.getResult())) {
+        if (!Enums.AuthResult.APPROVED.name().equals(auth.getResult())) {
             throw new BizException("预授权未批准，不能请款，当前结果：" + auth.getResult());
         }
         if ("VOIDED".equals(auth.getLifecycle()) || "CLOSED".equals(auth.getLifecycle())) {
@@ -259,9 +260,9 @@ public class CardAuthService {
         LocalDateTime start = LocalDate.now().atStartOfDay();
         long total = auths.count(Wrappers.<CardAuth>lambdaQuery().ge(CardAuth::getCreatedAt, start));
         long approved = auths.count(Wrappers.<CardAuth>lambdaQuery()
-                .ge(CardAuth::getCreatedAt, start).eq(CardAuth::getResult, "APPROVED"));
+                .ge(CardAuth::getCreatedAt, start).eq(CardAuth::getResult, Enums.AuthResult.APPROVED.name()));
         long threeDs = auths.count(Wrappers.<CardAuth>lambdaQuery()
-                .ge(CardAuth::getCreatedAt, start).eq(CardAuth::getResult, "THREE_DS"));
+                .ge(CardAuth::getCreatedAt, start).eq(CardAuth::getResult, Enums.AuthResult.THREE_DS.name()));
         return new long[]{total, approved, threeDs};
     }
 
@@ -276,7 +277,7 @@ public class CardAuthService {
     private void decide(CardAuth auth, String digits, long amountMinor, BankOrg org) {
         String tail = digits.substring(digits.length() - 4);
         auth.setResponseCode("00");
-        auth.setResult("APPROVED");
+        auth.setResult(Enums.AuthResult.APPROVED.name());
         auth.setResponseMsg("授权批准");
         switch (tail) {
             case "0000" -> decline(auth, "14", "卡号无效");
@@ -303,11 +304,11 @@ public class CardAuthService {
         long threshold = THREE_DS_THRESHOLD_MINOR;
         if (cardOpt.isPresent()) {
             var card = cardOpt.get();
-            if ("FROZEN".equals(card.getStatus())) {
+            if (Enums.CardStatus.FROZEN.name().equals(card.getStatus())) {
                 decline(auth, "41", "卡片已冻结，请联系发卡行");
                 return;
             }
-            if ("CLOSED".equals(card.getStatus())) {
+            if (Enums.CardStatus.CLOSED.name().equals(card.getStatus())) {
                 decline(auth, "14", "卡号无效");
                 return;
             }
@@ -338,7 +339,7 @@ public class CardAuthService {
             }
         }
         if (ecom && (amountMinor >= threshold || orgs.isOverseas(org))) {
-            auth.setResult("THREE_DS");
+            auth.setResult(Enums.AuthResult.THREE_DS.name());
             auth.setThreeDs(1);
             auth.setResponseCode("00");
             auth.setResponseMsg(orgs.isOverseas(org) ? "境外行 ECOM 强制 3DS 认证" : "需完成 3DS 认证");
@@ -353,7 +354,7 @@ public class CardAuthService {
     }
 
     private void decline(CardAuth auth, String code, String msg) {
-        auth.setResult("DECLINED");
+        auth.setResult(Enums.AuthResult.DECLINED.name());
         auth.setResponseCode(code);
         auth.setResponseMsg(msg);
     }

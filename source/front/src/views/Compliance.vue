@@ -1,14 +1,17 @@
 <script setup>
-import { onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import portalApi from '@/api/portal'
 import { money, time } from '@/lib/format'
+import { dictOptions, dictText, useDicts } from '@/lib/dict'
 
 /** 报送类型。 */
 const TYPE_TEXT = { LARGE: '大额', SUSPICIOUS: '可疑' }
 
 /** 报送状态。 */
-const STATUS_TEXT = { PENDING: '待报', SUBMITTED: '已报', ACCEPTED: '已受理' }
+const dicts = useDicts()
+const statusText = code => dictText(dicts.value, 'ReportStatus', code)
+const statusOptions = computed(() => dictOptions(dicts.value, 'ReportStatus'))
 
 const rows = ref([])
 const summary = ref({})
@@ -144,7 +147,7 @@ onMounted(load)
             <el-option v-for="(v, k) in TYPE_TEXT" :key="k" :label="v" :value="k" />
           </el-select>
           <el-select v-model="statusFilter" placeholder="全部状态" clearable style="width: 120px" @change="load">
-            <el-option v-for="(v, k) in STATUS_TEXT" :key="k" :label="v" :value="k" />
+            <el-option v-for="o in statusOptions" :key="o.code" :label="o.label" :value="o.code" />
           </el-select>
           <el-button @click="amlScan">跑拆分规则</el-button>
           <el-button @click="exportReports">导出 CSV</el-button>
@@ -172,7 +175,7 @@ onMounted(load)
               size="small"
               :type="row.status === 'ACCEPTED' ? 'success' : row.status === 'SUBMITTED' ? 'primary' : 'warning'"
             >
-              {{ STATUS_TEXT[row.status] || row.status }}
+              {{ statusText(row.status) }}
             </el-tag>
           </template>
         </el-table-column>

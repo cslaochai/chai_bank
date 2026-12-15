@@ -3,21 +3,12 @@ import { onMounted, reactive, ref, computed } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import portalApi from '@/api/portal'
 import { money, time } from '@/lib/format'
+import { dictText, useDicts } from '@/lib/dict'
 
-/** 报文类型字典。 */
-const TYPE_LABEL = {
-  'pacs.008': '客户汇款',
-  'pacs.002': '支付状态',
-  'camt.056': '退汇申请',
-  'camt.029': '调查结果'
-}
-
-/** 清算状态字典。 */
-const STATUS_LABEL = {
-  PDNG: '处理中',
-  ACSC: '已清算',
-  RJCT: '已拒绝'
-}
+/** 报文类型与状态一律读后端枚举字典，前端不再各写一份。 */
+const dicts = useDicts()
+const typeText = code => dictText(dicts.value, 'MessageType', code)
+const statusText = code => dictText(dicts.value, 'ClearingStatus', code)
 
 const queue = ref([])
 const participants = ref([])
@@ -438,7 +429,7 @@ onMounted(async () => {
         <el-table-column prop="msgId" label="报文号" width="230" />
         <el-table-column label="类型" width="110">
           <template #default="{ row }">
-            <span class="type">{{ TYPE_LABEL[row.msgType] || row.msgType }}</span>
+            <span class="type">{{ typeText(row.msgType) }}</span>
           </template>
         </el-table-column>
         <el-table-column label="路径" width="190">
@@ -452,7 +443,7 @@ onMounted(async () => {
         <el-table-column label="状态" width="100">
           <template #default="{ row }">
             <el-tag size="small" :type="row.status === 'ACSC' ? 'success' : row.status === 'RJCT' ? 'danger' : 'warning'">
-              {{ STATUS_LABEL[row.status] || row.status }}
+              {{ statusText(row.status) }}
             </el-tag>
           </template>
         </el-table-column>

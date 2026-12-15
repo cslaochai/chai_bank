@@ -9,6 +9,7 @@ import com.chaibank.acquiring.repository.BankCardBinRepository;
 import com.chaibank.acquiring.repository.BankCardRepository;
 import com.chaibank.acquiring.repository.BankCardTxnRepository;
 import com.chaibank.common.BizException;
+import com.chaibank.common.Enums;
 import com.chaibank.common.IdGen;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -86,7 +87,7 @@ public class CardService {
     public CardOpenDTO.Opened open(CardOpenDTO dto) {
         BankCardBin bin = bins.findByBin(dto.bin())
                 .orElseThrow(() -> new BizException("BIN 未登记：" + dto.bin()));
-        if (!"ACTIVE".equals(bin.getStatus())) {
+        if (!Enums.CardStatus.ACTIVE.name().equals(bin.getStatus())) {
             throw new BizException("BIN " + bin.getBin() + " 已停用，不能开卡");
         }
         String pan = generatePan(bin.getBin());
@@ -110,7 +111,7 @@ public class CardService {
         LocalDate expiry = LocalDate.now().plusYears(5);
         card.setExpiryMonth(expiry.getMonthValue());
         card.setExpiryYear(expiry.getYear());
-        card.setStatus("ACTIVE");
+        card.setStatus(Enums.CardStatus.ACTIVE.name());
         card.setOpenedAt(LocalDateTime.now());
         card.setCreatedAt(LocalDateTime.now());
         card.setUpdatedAt(LocalDateTime.now());
@@ -129,11 +130,13 @@ public class CardService {
     @Transactional
     public BankCard changeStatus(String cardNoMasked, String value) {
         String status = value == null ? "" : value.toUpperCase();
-        if (!List.of("ACTIVE", "FROZEN", "CLOSED").contains(status)) {
+        if (!List.of(Enums.CardStatus.ACTIVE.name(), Enums.CardStatus.FROZEN.name(),
+                Enums.CardStatus.CLOSED.name()).contains(status)) {
             throw new BizException("不支持的状态：" + value);
         }
         BankCard card = require(cardNoMasked);
-        if ("CLOSED".equals(card.getStatus()) && !"CLOSED".equals(status)) {
+        if (Enums.CardStatus.CLOSED.name().equals(card.getStatus())
+                && !Enums.CardStatus.CLOSED.name().equals(status)) {
             throw new BizException("已销卡不能恢复：" + cardNoMasked);
         }
         card.setStatus(status);
@@ -192,7 +195,7 @@ public class CardService {
             throw new BizException("入金金额必须大于 0");
         }
         BankCard card = require(cardNoMasked);
-        if (!"ACTIVE".equals(card.getStatus())) {
+        if (!Enums.CardStatus.ACTIVE.name().equals(card.getStatus())) {
             throw new BizException("卡片状态不可入金：" + card.getStatus());
         }
         cardMapper.creditBalance(card.getCardNoHash(), amountMinor);

@@ -1,6 +1,7 @@
 package com.chaibank.ops.compliance.service;
 
 import com.chaibank.common.BizException;
+import com.chaibank.common.Enums;
 import com.chaibank.common.IdGen;
 import com.chaibank.ops.businessdate.service.BusinessDateService;
 import com.chaibank.ops.compliance.dto.ReportDTO;
@@ -48,11 +49,12 @@ public class ComplianceService {
     /** 各状态与类型计数。 */
     public Map<String, Long> summary() {
         Map<String, Long> m = new LinkedHashMap<>();
-        for (String s : List.of("PENDING", "SUBMITTED", "ACCEPTED")) {
-            m.put(s, reports.countByStatus(s));
+        for (Enums.ReportStatus s : Enums.ReportStatus.values()) {
+            m.put(s.name(), reports.countByStatus(s.name()));
         }
-        m.put("LARGE", reports.countByType("LARGE"));
-        m.put("SUSPICIOUS", reports.countByType("SUSPICIOUS"));
+        for (Enums.ReportType t : Enums.ReportType.values()) {
+            m.put(t.name(), reports.countByType(t.name()));
+        }
         m.put("THRESHOLD_MINOR", largeThresholdMinor);
         return m;
     }
@@ -74,10 +76,10 @@ public class ComplianceService {
         if (amountMinor == null || amountMinor < largeThresholdMinor) {
             return null;
         }
-        if (refNo != null && reports.exists("LARGE", refNo)) {
+        if (refNo != null && reports.exists(Enums.ReportType.LARGE.name(), refNo)) {
             return null;
         }
-        BankRegulatoryReport r = base("LARGE", refType, refNo, accountNo, counterparty, amountMinor, currency);
+        BankRegulatoryReport r = base(Enums.ReportType.LARGE.name(), refType, refNo, accountNo, counterparty, amountMinor, currency);
         r.setThresholdMinor(largeThresholdMinor);
         r.setRemark("单笔达到大额报送阈值");
         reports.save(r);
@@ -96,7 +98,7 @@ public class ComplianceService {
         if (dto.remark() == null || dto.remark().isBlank()) {
             throw new BizException("可疑报送要写可疑点描述");
         }
-        BankRegulatoryReport r = base("SUSPICIOUS", dto.refNo() == null || dto.refNo().isBlank() ? "MANUAL" : "CLEARING",
+        BankRegulatoryReport r = base(Enums.ReportType.SUSPICIOUS.name(), dto.refNo() == null || dto.refNo().isBlank() ? "MANUAL" : "CLEARING",
                 dto.refNo(), dto.accountNo(), dto.counterparty(),
                 dto.amountMinor() == null ? 0L : dto.amountMinor(),
                 dto.currency() == null || dto.currency().isBlank() ? "CNY" : dto.currency());
@@ -110,10 +112,10 @@ public class ComplianceService {
     @Transactional
     public BankRegulatoryReport submit(String reportNo) {
         BankRegulatoryReport r = require(reportNo);
-        if (!"PENDING".equals(r.getStatus())) {
+        if (!Enums.ReportStatus.PENDING.name().equals(r.getStatus())) {
             throw new BizException("只有待报状态的记录可以报送：" + reportNo);
         }
-        r.setStatus("SUBMITTED");
+        r.setStatus(Enums.ReportStatus.SUBMITTED.name());
         r.setSubmittedAt(LocalDateTime.now());
         r.setUpdatedAt(LocalDateTime.now());
         reports.updateById(r);
@@ -124,10 +126,10 @@ public class ComplianceService {
     @Transactional
     public BankRegulatoryReport accept(String reportNo) {
         BankRegulatoryReport r = require(reportNo);
-        if (!"SUBMITTED".equals(r.getStatus())) {
+        if (!Enums.ReportStatus.SUBMITTED.name().equals(r.getStatus())) {
             throw new BizException("只有已报状态的记录可以受理：" + reportNo);
         }
-        r.setStatus("ACCEPTED");
+        r.setStatus(Enums.ReportStatus.ACCEPTED.name());
         r.setUpdatedAt(LocalDateTime.now());
         reports.updateById(r);
         return r;
@@ -160,7 +162,7 @@ public class ComplianceService {
         r.setCounterparty(counterparty);
         r.setAmountMinor(amountMinor);
         r.setCurrency(currency == null || currency.isBlank() ? "CNY" : currency);
-        r.setStatus("PENDING");
+        r.setStatus(Enums.ReportStatus.PENDING.name());
         r.setCreatedAt(LocalDateTime.now());
         r.setUpdatedAt(LocalDateTime.now());
         return r;

@@ -9,6 +9,7 @@ import com.chaibank.acquiring.entity.CardChargeback;
 import com.chaibank.acquiring.repository.CardAuthRepository;
 import com.chaibank.acquiring.repository.CardChargebackRepository;
 import com.chaibank.common.BizException;
+import com.chaibank.common.Enums;
 import com.chaibank.common.IdGen;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
@@ -40,7 +41,7 @@ import java.util.Map;
 public class ChargebackService {
 
     /** 收单行出账的业务类型。 */
-    private static final String BIZ_CB_DEBIT = "CARD_CHARGEBACK_DEBIT";
+    private static final String BIZ_CB_DEBIT = Enums.BizType.CARD_CHARGEBACK_DEBIT.name();
 
     private final CardAuthRepository auths;
     private final CardChargebackRepository chargebacks;
@@ -88,16 +89,16 @@ public class ChargebackService {
         if (dto.amountMinor() > auth.getAmountMinor()) {
             throw new BizException("拒付金额不能超过原授权金额 " + auth.getAmountMinor() / 100.0);
         }
-        if (!"APPROVED".equals(auth.getResult())) {
+        if (!Enums.AuthResult.APPROVED.name().equals(auth.getResult())) {
             throw new BizException("原授权未批准，不能拒付：" + auth.getAuthNo());
         }
         List<CardChargeback> history = chargebacks.listByAuth(auth.getAuthNo());
-        boolean inflight = history.stream().anyMatch(c -> "INITIATED".equals(c.getStatus())
-                || "REJECTED".equals(c.getStatus()));
+        boolean inflight = history.stream().anyMatch(c -> Enums.ChargebackStatus.INITIATED.name().equals(c.getStatus())
+                || Enums.ChargebackStatus.REJECTED.name().equals(c.getStatus()));
         if (inflight) {
             throw new BizException("该授权已有在途拒付，先答复再发起新的：" + auth.getAuthNo());
         }
-        long used = history.stream().filter(c -> !"CLOSED".equals(c.getStatus()))
+        long used = history.stream().filter(c -> !Enums.ChargebackStatus.CLOSED.name().equals(c.getStatus()))
                 .mapToLong(CardChargeback::getAmountMinor).sum();
         if (used + dto.amountMinor() > auth.getAmountMinor()) {
             throw new BizException("累计拒付金额超过原授权金额，已用 " + used / 100.0
@@ -117,8 +118,8 @@ public class ChargebackService {
         cb.setReasonCode(code);
         cb.setReasonText(dto.reasonText() == null || dto.reasonText().isBlank()
                 ? reason.getName() : dto.reasonText());
-        cb.setStage("FIRST");
-        cb.setStatus("INITIATED");
+        cb.setStage(Enums.ChargebackStage.FIRST.name());
+        cb.setStatus(Enums.ChargebackStatus.INITIATED.name());
         cb.setDueDate(LocalDate.now().plusDays(reason.getDueDays() == null ? 7 : reason.getDueDays()));
         cb.setPayload(payload);
         cb.setMac(mac(payload));
@@ -143,9 +144,9 @@ public class ChargebackService {
     @Transactional
     public CardChargeback accept(String chargebackNo) {
         CardChargeback cb = require(chargebackNo);
-        requireStage(cb, "INITIATED", "FIRST");
+        requireStage(cb, Enums.ChargebackStatus.INITIATED.name(), Enums.ChargebackStage.FIRST.name());
         settle(cb);
-        cb.setStatus("ACCEPTED");
+        cb.setStatus(Enums.ChargebackStatus.ACCEPTED.name());
         cb.setUpdatedAt(LocalDateTime.now());
         chargebacks.updateById(cb);
         log.info("拒付成立 {} 入账 {}", cb.getChargebackNo(), cb.getSettleRef());
@@ -162,14 +163,14 @@ public class ChargebackService {
     @Transactional
     public CardChargeback reject(String chargebackNo, String reason) {
         CardChargeback cb = require(chargebackNo);
-        requireStage(cb, "INITIATED", "FIRST");
+        requireStage(cb, Enums.ChargebackStatus.INITIATED.name(), Enums.ChargebackStage.FIRST.name());
         // 字典里标了不可申驳的（如重复处理），收单行只能接受
         com.chaibank.acquiring.entity.ChargebackReason dict = dictionary.requireReason(null, cb.getReasonCode());
         if (dict.getRepresentable() != null && dict.getRepresentable() == 0) {
             throw new BizException("原因码 " + cb.getReasonCode() + "（" + dict.getName() + "）不允许申驳");
         }
-        cb.setStage("REPRESENTMENT");
-        cb.setStatus("REJECTED");
+        cb.setStage(Enums.ChargebackStage.REPRESENTMENT.name());
+        cb.setStatus(Enums.ChargebackStatus.REJECTED.name());
         // 申驳意味着收单行不认，冻结资金先释放
         release(cb);
         cb.setReasonText((cb.getReasonText() == null ? "" : cb.getReasonText() + "；")
@@ -190,16 +191,17 @@ public class ChargebackService {
     @Transactional
     public CardChargeback arbitrate(String chargebackNo, boolean issuerWin) {
         CardChargeback cb = require(chargebackNo);
-        if (!"REJECTED".equals(cb.getStatus()) || !"REPRESENTMENT".equals(cb.getStage())) {
+        if (!Enums.ChargebackStatus.REJECTED.name().equals(cb.getStatus())
+                || !Enums.ChargebackStage.REPRESENTMENT.name().equals(cb.getStage())) {
             throw new BizException("当前状态不可仲裁：" + cb.getStage() + "/" + cb.getStatus());
         }
-        cb.setStage("ARBITRATION");
+        cb.setStage(Enums.ChargebackStage.ARBITRATION.name());
         if (issuerWin) {
             settle(cb);
-            cb.setStatus("ARBITRATED");
+            cb.setStatus(Enums.ChargebackStatus.ARBITRATED.name());
         } else {
             release(cb);
-            cb.setStatus("CLOSED");
+            cb.setStatus(Enums.ChargebackStatus.CLOSED.name());
         }
         cb.setUpdatedAt(LocalDateTime.now());
         chargebacks.updateById(cb);
@@ -228,7 +230,7 @@ public class ChargebackService {
                 cb.getChargebackNo(), "CARD_CHARGEBACK", cb.getMerchantName(), "拒付入账 " + cb.getReasonCode()));
         // 持卡人腿：钱实际退回卡片，贷记卡回补额度、借记卡回补余额
         CardAuth auth = auths.findByAuthNo(cb.getAuthNo()).orElse(null);
-        boolean cardCharged = auth != null && ("AUTH".equals(auth.getAuthType())
+        boolean cardCharged = auth != null && (Enums.AuthType.AUTH.name().equals(auth.getAuthType())
                 || (auth.getCapturedMinor() != null && auth.getCapturedMinor() > 0));
         if (cardCharged) {
             cards.locateByMasked(cb.getCardNoMasked()).ifPresent(card -> {

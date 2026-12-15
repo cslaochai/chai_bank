@@ -24,11 +24,14 @@ public class NetworkController {
 
     private final NetworkService service;
     private final com.chaibank.acquiring.service.CardDictionaryService dictionary;
+    private final com.chaibank.acquiring.service.Iso8583Service iso8583;
 
     public NetworkController(NetworkService service,
-                             com.chaibank.acquiring.service.CardDictionaryService dictionary) {
+                             com.chaibank.acquiring.service.CardDictionaryService dictionary,
+                             com.chaibank.acquiring.service.Iso8583Service iso8583) {
         this.service = service;
         this.dictionary = dictionary;
+        this.iso8583 = iso8583;
     }
 
     /**
@@ -70,6 +73,38 @@ public class NetworkController {
     @PostMapping("/mac/verify")
     public ApiResult<Map<String, Object>> verifyMac(@RequestBody Map<String, String> body) {
         return ApiResult.ok(service.verifyMac(body.get("data"), body.get("mac")));
+    }
+
+/**
+     * 按域字典真实组包：定长/变长/二进制位图全按 bank_iso8583_field 口径，可选打 DE128 MAC。
+     *
+     * @param body mti、fields（域号→值）、withMac
+     * @return 报文、位图、MAC 待签串
+     */
+    @PostMapping("/8583/pack")
+    public ApiResult<Map<String, Object>> pack(@RequestBody Map<String, Object> body) {
+        String mti = body.get("mti") == null ? null : String.valueOf(body.get("mti"));
+        Object withMac = body.getOrDefault("withMac", Boolean.TRUE);
+        Map<String, String> values = new java.util.LinkedHashMap<>();
+        Object raw = body.get("fields");
+        if (raw instanceof Map<?, ?> m) {
+            m.forEach((k, v) -> values.put(String.valueOf(k), v == null ? "" : String.valueOf(v)));
+        }
+        return ApiResult.ok(iso8583.pack(mti, values, Boolean.parseBoolean(String.valueOf(withMac))));
+    }
+
+    /**
+     * 解包：把对端发来的 hex 报文解回域值，并按需校验 DE128 MAC。
+     *
+     * @param body message（hex 或可读报文）、verifyMac、format
+     * @return 域值、位图、MAC 结论
+     */
+    @PostMapping("/8583/parse")
+    public ApiResult<Map<String, Object>> parse(@RequestBody Map<String, Object> body) {
+        String message = body.get("message") == null ? null : String.valueOf(body.get("message"));
+        boolean verify = Boolean.parseBoolean(String.valueOf(body.getOrDefault("verifyMac", Boolean.TRUE)));
+        String format = body.get("format") == null ? null : String.valueOf(body.get("format"));
+        return ApiResult.ok(iso8583.parse(message, verify, format));
     }
 
     /** 最近网络管理记录。 */

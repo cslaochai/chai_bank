@@ -6,6 +6,7 @@ import com.chaibank.acquiring.entity.CardAuth;
 import com.chaibank.acquiring.repository.BankSettleFileRepository;
 import com.chaibank.acquiring.repository.CardAuthRepository;
 import com.chaibank.common.BizException;
+import com.chaibank.common.Enums;
 import com.chaibank.common.IdGen;
 import com.chaibank.org.service.BankOrgService;
 import lombok.RequiredArgsConstructor;
@@ -116,9 +117,10 @@ public class VssSettleService {
         if (force) {
             // 更正重出：旧版本让位，只保留最新版为有效文件
             files.listByKey(org, day, cur).stream()
-                    .filter(f -> !"CREDITED".equals(f.getStatus()) && !"SUPERSEDED".equals(f.getStatus()))
+                    .filter(f -> !Enums.SettleFileStatus.CREDITED.name().equals(f.getStatus())
+                            && !Enums.SettleFileStatus.SUPERSEDED.name().equals(f.getStatus()))
                     .forEach(f -> {
-                        f.setStatus("SUPERSEDED");
+                        f.setStatus(Enums.SettleFileStatus.SUPERSEDED.name());
                         files.updateById(f);
                     });
             file = new BankSettleFile();
@@ -132,7 +134,7 @@ public class VssSettleService {
         file.setRevision(revision);
         file.setOrgNo(org);
         file.setBizDate(day);
-        file.setCardBrand(cur.equals("CNY") ? "UNIONPAY" : "VISA");
+        file.setCardBrand(cur.equals("CNY") ? Enums.CardBrand.UNIONPAY.name() : Enums.CardBrand.VISA.name());
         file.setBatchNo(batchNo);
         file.setCurrency(cur);
         file.setRecordCount(rows.size());
@@ -141,7 +143,7 @@ public class VssSettleService {
         file.setNetMinor(net);
         file.setChecksum(checksum);
         file.setContent(sb.toString());
-        file.setStatus("GENERATED");
+        file.setStatus(Enums.SettleFileStatus.GENERATED.name());
         file.setCreatedAt(LocalDateTime.now());
         files.saveOrUpdate(file);
         log.info("清算文件生成 fileNo={} org={} day={} cur={} 笔数={} 净额={}",

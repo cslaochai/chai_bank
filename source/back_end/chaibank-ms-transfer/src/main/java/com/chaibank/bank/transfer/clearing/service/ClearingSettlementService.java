@@ -34,13 +34,13 @@ import java.util.Optional;
 public class ClearingSettlementService {
 
     /** 汇款付款腿。 */
-    public static final String BIZ_SEND = "CLEARING_SEND";
+    public static final String BIZ_SEND = Enums.BizType.CLEARING_SEND.name();
     /** 汇款收款腿。 */
-    public static final String BIZ_RECEIVE = "CLEARING_RECEIVE";
+    public static final String BIZ_RECEIVE = Enums.BizType.CLEARING_RECEIVE.name();
     /** 轧差净额结算。 */
-    public static final String BIZ_NET = "CLEARING_NET";
+    public static final String BIZ_NET = Enums.BizType.CLEARING_NET.name();
     /** 退汇冲账。 */
-    public static final String BIZ_RETURN = "CLEARING_RETURN";
+    public static final String BIZ_RETURN = Enums.BizType.CLEARING_RETURN.name();
 
     private final BankAccountRepository accounts;
     private final BankAccountMapper accountMapper;

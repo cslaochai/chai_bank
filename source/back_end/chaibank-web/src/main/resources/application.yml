@@ -54,9 +54,21 @@ chaibank:
     key-id: CHAIBANK
     private-key: "MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQg2LOdOyKGtAZlil6BHf/wY8AIOospci0wG490zkOl83ehRANCAAS2quE0ooArIeJUftKvd+K9d3NAR3WExcKDzHHAMRlqtN2n1/BQPzY1k6icrRYxt4g3bXNMy52y+MTAnmxNCly6"
     public-key: "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEtqrhNKKAKyHiVH7Sr3fivXdzQEd1hMXCg8xxwDEZarTdp9fwUD82NZOonK0WMbeIN21zTMudsvjEwJ5sTQpcug=="
-  # ISO 8583 DE64 MAC 密钥（ISO 9797-1 算法 3，演示明文）
+# 清算场次截止时间（hh:mm）：日间场、日终场，次日场固定 23:59
+  session:
+    cut:
+      daytime: ${CHAIBANK_CUT_DAYTIME:16:30}
+      end_of_day: ${CHAIBANK_CUT_END_OF_DAY:20:00}
+  # 差错工单答复时限（小时），按优先级给
+  ticket:
+    sla:
+      p1-hours: ${CHAIBANK_SLA_P1:2}
+      p2-hours: ${CHAIBANK_SLA_P2:8}
+      p3-hours: ${CHAIBANK_SLA_P3:24}
+  # ISO 8583 报文：DE128 MAC 密钥（ISO 9797-1 算法 3）与默认 MTI（演示明文）
   network:
     mac-key: ${CHAIBANK_MAC_KEY:0123456789ABCDEF0123456789ABCDEF}
+    default-mti: ${CHAIBANK_DEFAULT_MTI:0200}
   # 监管报送：大额交易报送阈值（分），默认 200 万元
   compliance:
     large-threshold-minor: ${CHAIBANK_LARGE_THRESHOLD_MINOR:200000000}

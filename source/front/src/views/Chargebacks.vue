@@ -3,14 +3,16 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import portalApi from '@/api/portal'
 import { money, time } from '@/lib/format'
+import { dictText, useDicts } from '@/lib/dict'
 
 const rows = ref([])
 const loading = ref(false)
 const statusFilter = ref('')
 const reasons = ref([])
 
-const STAGE_TEXT = { FIRST: '首次拒付', REPRESENTMENT: '收单行申驳', ARBITRATION: '仲裁' }
-const STATUS_TEXT = { INITIATED: '待收单行答复', ACCEPTED: '拒付成立', REJECTED: '已申驳', ARBITRATED: '仲裁成立', CLOSED: '仲裁败诉' }
+const dicts = useDicts()
+const stageText = code => dictText(dicts.value, 'ChargebackStage', code)
+const statusText = code => dictText(dicts.value, 'ChargebackStatus', code)
 const STATUS_TYPE = { INITIATED: 'warning', ACCEPTED: 'danger', REJECTED: 'info', ARBITRATED: 'success', CLOSED: 'info' }
 
 const form = reactive({ open: false, authNo: '', amountYuan: '100', reasonCode: '13.3', reasonText: '' })
@@ -125,11 +127,11 @@ onMounted(async () => {
           <template #default="{ row }">{{ row.reasonCode }} {{ reasonText(row.reasonCode) }}</template>
         </el-table-column>
         <el-table-column label="阶段" width="110">
-          <template #default="{ row }">{{ STAGE_TEXT[row.stage] || row.stage }}</template>
+          <template #default="{ row }">{{ stageText(row.stage) }}</template>
         </el-table-column>
         <el-table-column label="状态" width="120">
           <template #default="{ row }">
-            <el-tag :type="STATUS_TYPE[row.status]" size="small">{{ STATUS_TEXT[row.status] || row.status }}</el-tag>
+            <el-tag :type="STATUS_TYPE[row.status]" size="small">{{ statusText(row.status) }}</el-tag>
           </template>
         </el-table-column>
         <el-table-column label="答复截止" width="110">

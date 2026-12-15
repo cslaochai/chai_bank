@@ -1,6 +1,7 @@
 package com.chaibank.transfer.clearing.service;
 
 import com.chaibank.common.BizException;
+import com.chaibank.common.Enums;
 import com.chaibank.transfer.clearing.entity.BankClearingMessage;
 import com.chaibank.transfer.clearing.entity.BankSettlementSession;
 import com.chaibank.transfer.clearing.repository.BankClearingMessageRepository;
@@ -8,6 +9,7 @@ import com.chaibank.transfer.clearing.repository.BankSettlementSessionRepository
 import com.chaibank.ops.businessdate.service.BusinessDateService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -21,25 +23,26 @@ import java.util.List;
  *
  * <p>日间实时 00:00–16:30 逐笔清算；日终批量 16:30–20:00 收当日尾单；次日清算 20:00–24:00
  * 归入次日。关场只做统计与状态推进，不改动报文本身状态，避免和清算账务逻辑耦合。
+ *
+ * <p>截止时间默认取 {@link Enums.SessionWindow}，可用
+ * {@code chaibank.session.cut.daytime/end_of_day/next_day} 覆盖，不改代码。
  */
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class SettlementSessionService {
 
-    /** 日间实时场次。 */
-    public static final String DAYTIME = "DAYTIME";
-    /** 日终批量场次。 */
-    public static final String END_OF_DAY = "END_OF_DAY";
-    /** 次日清算场次。 */
-    public static final String NEXT_DAY = "NEXT_DAY";
-
-    private static final LocalTime DAYTIME_CUT = LocalTime.of(16, 30);
-    private static final LocalTime EOD_CUT = LocalTime.of(20, 0);
-
     private final BankSettlementSessionRepository sessions;
     private final BankClearingMessageRepository messages;
     private final BusinessDateService dates;
+
+    /** 日间场次截止时间，默认 16:30。 */
+    @Value("${chaibank.session.cut.daytime:16:30}")
+    private String daytimeCut;
+
+    /** 日终场次截止时间，默认 20:00。 */
+    @Value("${chaibank.session.cut.end_of_day:20:00}")
+    private String eodCut;
 
     /** 今日场次列表，缺的补出来；未关场的笔数与金额按报文实时算。 */
     @Transactional
@@ -58,13 +61,23 @@ public class SettlementSessionService {
     /** 用报文实时刷新未关场场次的统计值（只在内存里改，展示用）。 */
     private void refresh(BankSettlementSession s) {
         List<BankClearingMessage> list = messages.listBySession(s.getSessionNo());
-        long count = list.stream().filter(m -> "pacs.008".equals(m.getMsgType())).count();
-        long amount = list.stream()
-                .filter(m -> "pacs.008".equals(m.getMsgType()))
+        s.setMsgCount((int) transferCount(list));
+        s.setAmountMinor(transferAmount(list));
+    }
+
+    /** 只有客户汇款进场次统计，回执与退汇不算钱。 */
+    private long transferCount(List<BankClearingMessage> list) {
+        String code = Enums.MessageType.PACS_008.code();
+        return list.stream().filter(m -> code.equals(m.getMsgType())).count();
+    }
+
+    /** 客户汇款金额合计。 */
+    private long transferAmount(List<BankClearingMessage> list) {
+        String code = Enums.MessageType.PACS_008.code();
+        return list.stream()
+                .filter(m -> code.equals(m.getMsgType()))
                 .mapToLong(m -> m.getAmountMinor() == null ? 0L : m.getAmountMinor())
                 .sum();
-        s.setMsgCount((int) count);
-        s.setAmountMinor(amount);
     }
 
     /** 当前收单场次：按时间落到对应窗口，窗口已关则顺延到下一场。 */
@@ -72,10 +85,9 @@ public class SettlementSessionService {
         LocalDate day = bizDate();
         ensure(day);
         List<BankSettlementSession> list = sessions.listByDate(day);
-        LocalTime now = LocalTime.now();
-        String wanted = now.isBefore(DAYTIME_CUT) ? DAYTIME : now.isBefore(EOD_CUT) ? END_OF_DAY : NEXT_DAY;
+        Enums.SessionWindow wanted = windowOf(LocalTime.now());
         BankSettlementSession pick = list.stream()
-                .filter(s -> wanted.equals(s.getWindowCode()))
+                .filter(s -> wanted.name().equals(s.getWindowCode()))
                 .findFirst()
                 .orElse(list.get(0));
         if ("CLOSED".equals(pick.getStatus())) {
@@ -111,11 +123,8 @@ public class SettlementSessionService {
             throw new BizException("场次已关场：" + sessionNo);
         }
         List<BankClearingMessage> list = messages.listBySession(sessionNo);
-        long amount = list.stream()
-                .filter(m -> "pacs.008".equals(m.getMsgType()))
-                .mapToLong(m -> m.getAmountMinor() == null ? 0L : m.getAmountMinor())
-                .sum();
-        long count = list.stream().filter(m -> "pacs.008".equals(m.getMsgType())).count();
+        long count = transferCount(list);
+        long amount = transferAmount(list);
         s.setMsgCount((int) count);
         s.setAmountMinor(amount);
         s.setStatus("CLOSED");
@@ -139,21 +148,21 @@ public class SettlementSessionService {
     /** 当天三场缺哪补哪。 */
     private void ensure(LocalDate day) {
         String suffix = day.toString().replace("-", "");
-        createIfAbsent(day, DAYTIME, "16:30", "SS" + suffix + "D");
-        createIfAbsent(day, END_OF_DAY, "20:00", "SS" + suffix + "E");
-        createIfAbsent(day, NEXT_DAY, "23:59", "SS" + suffix + "N");
+        for (Enums.SessionWindow w : Enums.SessionWindow.values()) {
+            createIfAbsent(day, w, "SS" + suffix + w.suffix());
+        }
     }
 
     /** 单场补建。 */
-    private void createIfAbsent(LocalDate day, String window, String cutTime, String sessionNo) {
-        if (sessions.findByDateAndWindow(day, window).isPresent()) {
+    private void createIfAbsent(LocalDate day, Enums.SessionWindow window, String sessionNo) {
+        if (sessions.findByDateAndWindow(day, window.name()).isPresent()) {
             return;
         }
         BankSettlementSession s = new BankSettlementSession();
         s.setSessionNo(sessionNo);
         s.setBizDate(day);
-        s.setWindowCode(window);
-        s.setCutTime(cutTime);
+        s.setWindowCode(window.name());
+        s.setCutTime(cutTimeOf(window));
         s.setStatus("OPEN");
         s.setMsgCount(0);
         s.setAmountMinor(0L);
@@ -161,5 +170,25 @@ public class SettlementSessionService {
         s.setCreatedAt(LocalDateTime.now());
         s.setUpdatedAt(LocalDateTime.now());
         sessions.save(s);
+    }
+
+    /** 场次截止时间：配置优先，缺省取枚举内置值。 */
+    private String cutTimeOf(Enums.SessionWindow window) {
+        return switch (window) {
+            case DAYTIME -> daytimeCut;
+            case END_OF_DAY -> eodCut;
+            case NEXT_DAY -> window.defaultCutTime();
+        };
+    }
+
+    /** 按时间落窗口：早于日间截止算日间，早于日终截止算日终，其余归次日。 */
+    private Enums.SessionWindow windowOf(LocalTime now) {
+        if (now.isBefore(LocalTime.parse(cutTimeOf(Enums.SessionWindow.DAYTIME)))) {
+            return Enums.SessionWindow.DAYTIME;
+        }
+        if (now.isBefore(LocalTime.parse(cutTimeOf(Enums.SessionWindow.END_OF_DAY)))) {
+            return Enums.SessionWindow.END_OF_DAY;
+        }
+        return Enums.SessionWindow.NEXT_DAY;
     }
 }
