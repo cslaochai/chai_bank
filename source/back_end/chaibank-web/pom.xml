@@ -49,6 +49,10 @@
     </dependency>
     <dependency>
       <groupId>com.chaibank</groupId>
+      <artifactId>chaibank-ms-ops</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.chaibank</groupId>
       <artifactId>chaibank-ms-transfer</artifactId>
     </dependency>
     <dependency>

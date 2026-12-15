@@ -57,5 +57,24 @@ export default {
     request.post(`/bank/cards/chargebacks/${no}/arbitrate`, null, { params: { issuerWin } }),
   /** 清算排队。 */
   clearingQueue: limit => request.get('/bank/clearing/queue', { params: { limit } }),
-  releaseQueue: () => request.post('/bank/clearing/queue/release')
+  releaseQueue: () => request.post('/bank/clearing/queue/release'),
+  /** 卡片管理。 */
+  cardBins: () => request.get('/bank/cards/bins'),
+  cards: params => request.get('/bank/cards', { params }),
+  openCard: body => request.post('/bank/cards', body),
+  cardStatus: (masked, value) => request.post(`/bank/cards/${masked}/status`, null, { params: { value } }),
+  cardTxns: (masked, limit) => request.get(`/bank/cards/${masked}/txns`, { params: { limit } }),
+  cardTopup: (masked, amountMinor, refNo) =>
+    request.post(`/bank/cards/${masked}/topup`, null, { params: { amountMinor, refNo } }),
+  /** 营业日。 */
+  businessDate: () => request.get('/business-date'),
+  businessDateHistory: limit => request.get('/business-date/history', { params: { limit } }),
+  cutBusinessDate: operator => request.post('/business-date/cut', null, { params: { operator } }),
+  /** 差错工单。 */
+  tickets: params => request.get('/tickets', { params }),
+  ticketSummary: () => request.get('/tickets/summary'),
+  createTicket: body => request.post('/tickets', body),
+  assignTicket: (no, assignee) => request.post(`/tickets/${no}/assign`, null, { params: { assignee } }),
+  resolveTicket: (no, resolution) => request.post(`/tickets/${no}/resolve`, null, { params: { resolution } }),
+  closeTicket: no => request.post(`/tickets/${no}/close`)
 }

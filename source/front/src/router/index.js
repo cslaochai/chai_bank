@@ -12,6 +12,8 @@ const routes = [
   { path: '/authorizations', component: () => import('@/views/Authorizations.vue'), meta: { title: '卡授权监控' } },
   { path: '/network', component: () => import('@/views/Network.vue'), meta: { title: '网络与清算' } },
     { path: '/chargebacks', component: () => import('@/views/Chargebacks.vue'), meta: { title: '拒付处理' } },
+    { path: '/cards', component: () => import('@/views/Cards.vue'), meta: { title: '卡片管理' } },
+    { path: '/ops', component: () => import('@/views/Ops.vue'), meta: { title: '运营与日终' } },
   { path: '/clearing', component: () => import('@/views/Clearing.vue'), meta: { title: '跨境清算' } },
   { path: '/partner-keys', component: () => import('@/views/PartnerKeys.vue'), meta: { title: '接口密钥' } },
   { path: '/:pathMatch(.*)*', redirect: '/dashboard' }

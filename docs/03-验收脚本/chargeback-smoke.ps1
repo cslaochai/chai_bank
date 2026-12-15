@@ -20,6 +20,12 @@ function Bal($no) {
   ((Invoke-RestMethod "$Base/api/bank/accounts").data | Where-Object accountNo -eq $no).balanceMinor
 }
 
+function Avail($no) {
+  ((Invoke-RestMethod "$Base/api/bank/accounts").data | Where-Object accountNo -eq $no).availableMinor
+}
+
+$Acq = "6217000000000001"
+
 $Login = Invoke-RestMethod "$Base/api/portal/login" -Method Post -ContentType "application/json" -Body '{"username":"admin","password":"bank123"}'
 $H = @{ Authorization = "Bearer $($Login.data.token)" }
 
@@ -57,6 +63,8 @@ Write-Host "== 准备一笔已批准授权 =="
 $auth = NewAuth 30000
 Check "授权批准" ($auth.result -eq "APPROVED") "$($auth.authNo) $($auth.amountMinor)"
 $pool0 = Bal "6217000000000003"
+$acqBal0 = Bal $Acq
+$acqAvail0 = Avail $Acq
 
 Write-Host "== 发起拒付 =="
 $raise = (Post "/api/bank/cards/chargebacks" (@{
@@ -71,6 +79,9 @@ Check "答复期限 7 天" ($raise.dueDate -eq (Get-Date).AddDays(7).ToString("y
 Check "报文 MAC 16 位" ($raise.mac.Length -eq 16) $raise.mac
 Check "报文落库 1442" ($raise.payload -like "*1442*") "8583 域 JSON"
 Check "发起不动账" ((Bal "6217000000000003") -eq $pool0) $pool0
+Check "发起即冻结收单行头寸" ($raise.holdMinor -eq 30000) "hold=$($raise.holdMinor)"
+Check "收单行可用头寸减少" (($acqAvail0 - (Avail $Acq)) -eq 30000) "$acqAvail0 -> $(Avail $Acq)"
+Check "冻结不动账面余额" ((Bal $Acq) -eq $acqBal0) $acqBal0
 
 Write-Host "== 拦截口径 =="
 $dup = Post "/api/bank/cards/chargebacks" (@{ authNo = $auth.authNo; amountMinor = 100; reasonCode = "13.6" } | ConvertTo-Json)
@@ -87,6 +98,9 @@ $acc = (Post "/api/bank/cards/chargebacks/$($raise.chargebackNo)/accept").data
 Check "状态 ACCEPTED" ($acc.status -eq "ACCEPTED") $acc.status
 Check "结算引用 settleRef" ($acc.settleRef -eq "CBK$($raise.chargebackNo)") $acc.settleRef
 Check "清算资金池入账" (((Bal "6217000000000003") - $pool0) -eq 30000) "$pool0 -> $(Bal "6217000000000003")"
+Check "收单行出账 300 元" (($acqBal0 - (Bal $Acq)) -eq 30000) "$acqBal0 -> $(Bal $Acq)"
+Check "冻结已释放" ($acc.holdMinor -eq 0) "hold=$($acc.holdMinor)"
+Check "收单行可用回到账面" ((Avail $Acq) -eq (Bal $Acq)) "$(Avail $Acq)"
 $again = Post "/api/bank/cards/chargebacks/$($raise.chargebackNo)/accept"
 Check "重复接受被拦" ($again -match "不可操作|状态") "$again"
 

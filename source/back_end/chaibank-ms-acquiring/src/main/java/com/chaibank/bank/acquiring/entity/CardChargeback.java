@@ -71,6 +71,9 @@ public class CardChargeback {
     /** 账务流水号。 */
     private String settleRef;
 
+    /** 发起时冻结的资金（分）。 */
+    private Long holdMinor;
+
     /** 创建时间。 */
     private LocalDateTime createdAt;
 

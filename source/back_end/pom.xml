@@ -25,6 +25,7 @@
     <module>chaibank-ms-acquiring</module>
     <module>chaibank-ms-statement</module>
     <module>chaibank-ms-transfer</module>
+    <module>chaibank-ms-ops</module>
     <module>chaibank-ms-portal</module>
     <module>chaibank-web</module>
   </modules>
@@ -65,6 +66,11 @@
       <dependency>
         <groupId>com.chaibank</groupId>
         <artifactId>chaibank-ms-transfer</artifactId>
+        <version>${project.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>com.chaibank</groupId>
+        <artifactId>chaibank-ms-ops</artifactId>
         <version>${project.version}</version>
       </dependency>
       <dependency>

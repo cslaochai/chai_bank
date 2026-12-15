@@ -48,11 +48,21 @@ public class ChargebackService {
             "13.7", "交易已取消仍扣款",
             "12.6", "重复处理");
 
+    /** 收单行出账的业务类型。 */
+    private static final String BIZ_CB_DEBIT = "CARD_CHARGEBACK_DEBIT";
+
     private final CardAuthRepository auths;
     private final CardChargebackRepository chargebacks;
     private final BankAccountRepository accounts;
+    private final CardService cards;
     private final com.chaibank.account.service.BankAccountService accountService;
+    private final com.chaibank.account.mapper.BankAccountMapper accountMapper;
+    private final com.chaibank.account.repository.BankTxnRepository txns;
     private final ObjectMapper objectMapper;
+
+    /** 收单行（ChaiPay）在本行的清算账户，拒付出资方。 */
+    @Value("${chaibank.chargeback.acquirer-account:6217000000000001}")
+    private String acquirerAccount;
 
     /** 报文鉴别码密钥，演示明文。 */
     @Value("${chaibank.clearing.mac-key:0123456789ABCDEF0123456789ABCDEF}")
@@ -123,6 +133,8 @@ public class ChargebackService {
         cb.setCreatedAt(LocalDateTime.now());
         cb.setUpdatedAt(LocalDateTime.now());
         chargebacks.save(cb);
+        // 发起即冻结收单行头寸：钱还在账上，但不能再被别处用掉
+        hold(cb);
         log.info("拒付发起 {} 授权 {} 金额 {} 原因 {}", no, auth.getAuthNo(), dto.amountMinor(), code);
         return cb;
     }
@@ -158,6 +170,8 @@ public class ChargebackService {
         requireStage(cb, "INITIATED", "FIRST");
         cb.setStage("REPRESENTMENT");
         cb.setStatus("REJECTED");
+        // 申驳意味着收单行不认，冻结资金先释放
+        release(cb);
         cb.setReasonText((cb.getReasonText() == null ? "" : cb.getReasonText() + "；")
                 + "收单行申驳：" + (reason == null || reason.isBlank() ? "交易凭证有效" : reason));
         cb.setUpdatedAt(LocalDateTime.now());
@@ -184,6 +198,7 @@ public class ChargebackService {
             settle(cb);
             cb.setStatus("ARBITRATED");
         } else {
+            release(cb);
             cb.setStatus("CLOSED");
         }
         cb.setUpdatedAt(LocalDateTime.now());
@@ -192,15 +207,76 @@ public class ChargebackService {
         return cb;
     }
 
-    /** 拒付成立：贷记该法人清算资金池，按拒付单号幂等。 */
+    /** 拒付成立：收单行出账、发卡行入账，按拒付单号幂等。 */
     private void settle(CardChargeback cb) {
         BankAccount pool = accounts.listByOrg(cb.getOrgNo()).stream()
                 .filter(a -> "SETTLE_POOL".equals(a.getAccountType()))
                 .findFirst()
                 .orElseThrow(() -> new BizException("法人 " + cb.getOrgNo() + " 没有清算资金池账户"));
+        release(cb);
+        // 收单行腿：先冻再扣，冻结已释放，这里直接扣余额
+        if (!txns.existsByRef(acquirerAccount, BIZ_CB_DEBIT, cb.getChargebackNo())) {
+            if (accountMapper.debitIfEnough(acquirerAccount, cb.getAmountMinor()) == 0) {
+                throw new BizException("收单行清算账户头寸不足，拒付不能成立：" + acquirerAccount);
+            }
+            BankAccount payer = accounts.findByAccountNo(acquirerAccount).orElseThrow();
+            write(acquirerAccount, "DEBIT", cb.getAmountMinor(), payer.getBalanceMinor(), cb.getCurrency(),
+                    BIZ_CB_DEBIT, cb.getMerchantName(), null, cb.getChargebackNo(),
+                    "拒付出账 " + cb.getChargebackNo());
+        }
         accountService.deposit(new DepositDTO(pool.getAccountNo(), cb.getAmountMinor(), cb.getCurrency(),
                 cb.getChargebackNo(), "CARD_CHARGEBACK", cb.getMerchantName(), "拒付入账 " + cb.getReasonCode()));
+        // 持卡人腿：钱实际退回卡片，贷记卡回补额度、借记卡回补余额
+        CardAuth auth = auths.findByAuthNo(cb.getAuthNo()).orElse(null);
+        boolean cardCharged = auth != null && ("AUTH".equals(auth.getAuthType())
+                || (auth.getCapturedMinor() != null && auth.getCapturedMinor() > 0));
+        if (cardCharged) {
+            cards.locateByMasked(cb.getCardNoMasked()).ifPresent(card -> {
+                cards.refund(card, cb.getAmountMinor());
+                log.info("拒付退款入卡 {} 金额 {}", card.getCardNoMasked(), cb.getAmountMinor());
+            });
+        }
         cb.setSettleRef("CBK" + cb.getChargebackNo());
+    }
+
+    /** 发起时冻结收单行可用头寸。 */
+    private void hold(CardChargeback cb) {
+        if (accountMapper.freeze(acquirerAccount, cb.getAmountMinor()) == 0) {
+            throw new BizException("收单行清算头寸不足，无法受理拒付：" + acquirerAccount);
+        }
+        cb.setHoldMinor(cb.getAmountMinor());
+        chargebacks.updateById(cb);
+        log.info("拒付冻结 {} 金额 {}", cb.getChargebackNo(), cb.getAmountMinor());
+    }
+
+    /** 解冻（接受成立时按已冻结额释放、申驳与败诉同理）。 */
+    private void release(CardChargeback cb) {
+        long held = cb.getHoldMinor() == null ? 0L : cb.getHoldMinor();
+        if (held <= 0) {
+            return;
+        }
+        accountMapper.unfreeze(acquirerAccount, held);
+        cb.setHoldMinor(0L);
+    }
+
+    /** 记一行流水，余额取最新账面。 */
+    private void write(String accountNo, String direction, long amountMinor, long balanceAfter, String currency,
+                       String bizType, String cpName, String cpAccount, String refNo, String remark) {
+        com.chaibank.account.entity.BankTxn txn = new com.chaibank.account.entity.BankTxn();
+        txn.setTxnNo(IdGen.next("BTX"));
+        txn.setAccountNo(accountNo);
+        txn.setDirection(direction);
+        txn.setAmountMinor(amountMinor);
+        txn.setBalanceAfterMinor(balanceAfter);
+        txn.setCurrency(currency);
+        txn.setBizType(bizType);
+        txn.setCounterpartyName(cpName);
+        txn.setCounterpartyAccount(cpAccount);
+        txn.setRefNo(refNo);
+        txn.setRemark(remark);
+        txn.setOccurredAt(LocalDateTime.now());
+        txn.setCreatedAt(LocalDateTime.now());
+        txns.save(txn);
     }
 
     private void requireStage(CardChargeback cb, String status, String stage) {

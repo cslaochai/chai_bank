@@ -37,6 +37,7 @@ public class CardAuthService {
 
     private final CardAuthRepository auths;
     private final BankOrgService orgs;
+    private final CardService cards;
 
     /**
      * 受理授权：按 requestId 幂等，重复请求返回首次结果。
@@ -137,6 +138,12 @@ public class CardAuthService {
         cap.setResponseMsg("请款成功，实际扣款 " + amount + " 分");
         cap.setCreatedAt(LocalDateTime.now());
         attachIso(cap);
+        // 请款即实扣：借记卡扣余额、贷记卡占额度，扣不动整笔回滚
+        cards.locateByMasked(hold.getCardNoMasked()).ifPresent(card -> {
+            if (!cards.spend(card, amount)) {
+                throw new BizException("卡余额不足，请款失败：" + hold.getCardNoMasked());
+            }
+        });
         auths.save(cap);
 
         long newCaptured = captured + amount;
@@ -171,6 +178,10 @@ public class CardAuthService {
         auth.setLifecycle("VOIDED");
         auth.setResponseCode("00");
         attachVoidIso(auth, "00");
+        // 撤销要把已经扣走的钱退回卡上：直接授权退全额，预授权退已请款部分
+        long already = auth.getCapturedMinor() == null ? 0L : auth.getCapturedMinor();
+        long refund = "AUTH".equals(auth.getAuthType()) ? auth.getAmountMinor() : already;
+        cards.locateByMasked(auth.getCardNoMasked()).ifPresent(card -> cards.refund(card, refund));
         auth.setResponseMsg("已撤销，释放冻结额度 " + (auth.getAmountMinor()
                 - (auth.getCapturedMinor() == null ? 0 : auth.getCapturedMinor())) + " 分");
         auths.updateById(auth);
@@ -190,6 +201,13 @@ public class CardAuthService {
             auth.setResponseMsg("3DS 认证通过，授权批准");
             if ("PRE_AUTH".equals(auth.getAuthType())) {
                 auth.setLifecycle("OPEN");
+            } else {
+                // 直接消费在 3DS 通过后才扣卡
+                cards.locateByMasked(auth.getCardNoMasked()).ifPresent(card -> {
+                    if (!cards.spend(card, auth.getAmountMinor())) {
+                        throw new BizException("卡余额不足，授权失败：" + auth.getCardNoMasked());
+                    }
+                });
             }
         } else {
             auth.setResult("DECLINED");
@@ -265,16 +283,71 @@ public class CardAuthService {
             case "0002" -> decline(auth, "51", "余额不足");
             case "0005" -> decline(auth, "05", "不予承兑，请联系发卡行");
             case "0091" -> decline(auth, "91", "发卡行系统不可用");
-            default -> {
-                boolean ecom = "ECOM".equals(auth.getChannel());
-                if (amountMinor > SINGLE_LIMIT_MINOR) {
-                    decline(auth, "61", "超出单笔限额");
-                } else if (ecom && (amountMinor >= THREE_DS_THRESHOLD_MINOR || orgs.isOverseas(org))) {
-                    auth.setResult("THREE_DS");
-                    auth.setThreeDs(1);
-                    auth.setResponseCode("00");
-                    auth.setResponseMsg(orgs.isOverseas(org) ? "境外行 ECOM 强制 3DS 认证" : "需完成 3DS 认证");
-                }
+            default -> decideByCard(auth, digits, amountMinor, org);
+        }
+    }
+
+    /**
+     * 有卡档的按卡档判：状态、有效期、单笔限额、币种、余额/额度；
+     * 库里没有这张卡时退回「按 BIN + 金额」的演示口径，便于收单侧造场景。
+     *
+     * @param auth        授权流水
+     * @param digits      卡号明文
+     * @param amountMinor 金额（分）
+     * @param org         BIN 归属法人
+     */
+    private void decideByCard(CardAuth auth, String digits, long amountMinor, BankOrg org) {
+        boolean ecom = "ECOM".equals(auth.getChannel());
+        var cardOpt = cards.locate(digits);
+        long single = SINGLE_LIMIT_MINOR;
+        long threshold = THREE_DS_THRESHOLD_MINOR;
+        if (cardOpt.isPresent()) {
+            var card = cardOpt.get();
+            if ("FROZEN".equals(card.getStatus())) {
+                decline(auth, "41", "卡片已冻结，请联系发卡行");
+                return;
+            }
+            if ("CLOSED".equals(card.getStatus())) {
+                decline(auth, "14", "卡号无效");
+                return;
+            }
+            if (cards.expired(card)) {
+                decline(auth, "54", "卡片已过期");
+                return;
+            }
+            if (card.getCurrency() != null && !card.getCurrency().equalsIgnoreCase(auth.getCurrency())) {
+                decline(auth, "13", "币种与卡片不一致");
+                return;
+            }
+            single = card.getSingleLimitMinor() == null ? single : card.getSingleLimitMinor();
+            threshold = card.getThreeDsThresholdMinor() == null ? threshold : card.getThreeDsThresholdMinor();
+        }
+        if (amountMinor > single) {
+            decline(auth, "61", "超出单笔限额");
+            return;
+        }
+        if (cardOpt.isPresent()) {
+            var card = cardOpt.get();
+            long available = "CREDIT".equals(card.getCardType())
+                    ? (card.getCreditLimitMinor() == null ? 0L : card.getCreditLimitMinor())
+                            - (card.getUsedCreditMinor() == null ? 0L : card.getUsedCreditMinor())
+                    : (card.getBalanceMinor() == null ? 0L : card.getBalanceMinor());
+            if (available < amountMinor) {
+                decline(auth, "51", "CREDIT".equals(card.getCardType()) ? "可用额度不足" : "卡余额不足");
+                return;
+            }
+        }
+        if (ecom && (amountMinor >= threshold || orgs.isOverseas(org))) {
+            auth.setResult("THREE_DS");
+            auth.setThreeDs(1);
+            auth.setResponseCode("00");
+            auth.setResponseMsg(orgs.isOverseas(org) ? "境外行 ECOM 强制 3DS 认证" : "需完成 3DS 认证");
+            return;
+        }
+        // 直接消费当场扣卡；预授权等到请款再扣，3DS 挑战等认证通过再扣
+        if ("AUTH".equals(auth.getAuthType()) && cardOpt.isPresent()) {
+            if (!cards.spend(cardOpt.get(), amountMinor)) {
+                decline(auth, "51", "卡余额不足");
             }
         }
     }

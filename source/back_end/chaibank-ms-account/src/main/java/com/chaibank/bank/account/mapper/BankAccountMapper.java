@@ -21,4 +21,14 @@ public interface BankAccountMapper extends BaseMapper<BankAccount> {
             + "available_minor = available_minor - #{amount}, updated_at = now() "
             + "where account_no = #{accountNo} and status = 'ACTIVE' and available_minor >= #{amount}")
     int debitIfEnough(@Param("accountNo") String accountNo, @Param("amount") long amount);
+
+    /** 冻结可用余额（余额不动，只减可用），可用不足返回 0。 */
+    @Update("update bank_account set available_minor = available_minor - #{amount}, updated_at = now() "
+            + "where account_no = #{accountNo} and status = 'ACTIVE' and available_minor >= #{amount}")
+    int freeze(@Param("accountNo") String accountNo, @Param("amount") long amount);
+
+    /** 解冻可用余额。 */
+    @Update("update bank_account set available_minor = available_minor + #{amount}, updated_at = now() "
+            + "where account_no = #{accountNo} and status = 'ACTIVE'")
+    int unfreeze(@Param("accountNo") String accountNo, @Param("amount") long amount);
 }
