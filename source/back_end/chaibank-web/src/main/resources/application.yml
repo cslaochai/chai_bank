@@ -125,3 +125,22 @@ chaibank:
     default-org: ${CHAIBANK_OPERATOR_DEFAULT_ORG:CHB-CN}
     # 是否校验操作员对付款账户的授权（演示默认校验）
     enforce-account: ${CHAIBANK_OPERATOR_ENFORCE_ACCOUNT:true}
+  # 结售汇：牌价按币对留档，成交按笔留价
+  fx:
+    # 默认币对，前端牌价卡与快速结汇用它
+    default-pair: ${CHAIBANK_FX_DEFAULT_PAIR:USD/CNY}
+    # 手续费率（万分比），10 表示千分之一
+    fee-bps: ${CHAIBANK_FX_FEE_BPS:10}
+    # 最小起做金额（外币分），默认 1 美元
+    min-fx-minor: ${CHAIBANK_FX_MIN_MINOR:100}
+    # 单笔外币上限，默认等值 500 万美元的分数口径
+    max-fx-minor: ${CHAIBANK_FX_MAX_MINOR:500000000}
+    # 默认人民币对手户与外币对手户，前端未选账户时兜底
+    default-cny-account: ${CHAIBANK_FX_CNY_ACCOUNT:6217000000000001}
+    default-fx-account: ${CHAIBANK_FX_FX_ACCOUNT:6217000000000002}
+    # 牌价仿真：每轮最大波动（万分比），0 表示不自动波动
+    sim-step-bps: ${CHAIBANK_FX_SIM_STEP_BPS:0}
+    # 牌价仿真间隔（毫秒），仅 sim-step-bps 大于 0 时生效
+    sim-interval-ms: ${CHAIBANK_FX_SIM_INTERVAL_MS:300000}
+    # 买卖点差（万分比），买入价下浮、卖出价上浮
+    spread-bps: ${CHAIBANK_FX_SPREAD_BPS:15}

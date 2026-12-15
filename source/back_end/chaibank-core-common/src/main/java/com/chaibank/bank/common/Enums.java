@@ -90,7 +90,11 @@ public final class Enums {
         /** 拒付发卡行入账。 */
         CARD_CHARGEBACK_CREDIT("拒付入账"),
         /** 差错冲正红字。 */
-        REVERSAL("冲正红字");
+        REVERSAL("冲正红字"),
+        /** 结汇：外币换人民币。 */
+        FX_SETTLE("结汇"),
+        /** 购汇：人民币换外币。 */
+        FX_PURCHASE("购汇");
 
         private final String label;
 
@@ -799,6 +803,79 @@ public final class Enums {
                 }
             }
             throw new com.chaibank.common.BizException("不支持的冻结原因：" + code);
+        }
+    }
+
+    /** 结售汇方向。 */
+    public enum FxDealType {
+        /** 客户把手里的外币卖给银行，换人民币。 */
+        SETTLE("结汇", true),
+        /** 客户用人民币向银行买外币。 */
+        PURCHASE("购汇", false);
+
+        private final String label;
+        private final boolean fxIn;
+
+        FxDealType(String label, boolean fxIn) {
+            this.label = label;
+            this.fxIn = fxIn;
+        }
+
+        /** 中文名。 */
+        public String label() {
+            return label;
+        }
+
+        /** 外币是客户付出（true）还是收入（false）。 */
+        public boolean fxPaidByCustomer() {
+            return fxIn;
+        }
+
+        /** 按码取值，非法直接报错。 */
+        public static FxDealType of(String code) {
+            if (code == null || code.isBlank()) {
+                throw new com.chaibank.common.BizException("请选择结汇或购汇");
+            }
+            for (FxDealType t : values()) {
+                if (t.name().equalsIgnoreCase(code)) {
+                    return t;
+                }
+            }
+            throw new com.chaibank.common.BizException("不支持的结售汇方向：" + code);
+        }
+    }
+
+    /** 结售汇成交状态。 */
+    public enum FxDealStatus {
+        DONE("已成交"),
+        REVERSED("已冲正");
+
+        private final String label;
+
+        FxDealStatus(String label) {
+            this.label = label;
+        }
+
+        /** 中文名。 */
+        public String label() {
+            return label;
+        }
+    }
+
+    /** 牌价来源。 */
+    public enum FxRateSource {
+        CHB("行内挂牌"),
+        SIM("行情仿真");
+
+        private final String label;
+
+        FxRateSource(String label) {
+            this.label = label;
+        }
+
+        /** 中文名。 */
+        public String label() {
+            return label;
         }
     }
 }
