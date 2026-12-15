@@ -99,6 +99,11 @@ async function withdraw(row) {
   await load()
 }
 
+/** 存单凭证：后端渲一页 HTML，新窗口直接打印。 */
+function printCert(row) {
+  window.open(portalApi.depositCertificateUrl(row.depositNo), '_blank')
+}
+
 async function backdate(row) {
   await portalApi.timeDepositBackdate(row.depositNo, 100)
   ElMessage.success('日期已回拨 100 天，可手动跑到期')
@@ -249,8 +254,9 @@ onMounted(async () => {
             <span :class="row.withdrawnAt ? '' : 'hint'">{{ row.withdrawnAt ? time(row.withdrawnAt) : '-' }}</span>
           </template>
         </el-table-column>
-        <el-table-column label="操作" width="150" fixed="right">
+        <el-table-column label="操作" width="215" fixed="right">
           <template #default="{ row }">
+            <el-button link type="primary" size="small" @click="printCert(row)">存单</el-button>
             <template v-if="row.status !== 'WITHDRAWN'">
               <el-button link type="primary" size="small" @click="withdraw(row)">支取</el-button>
               <el-button link size="small" @click="backdate(row)">回拨</el-button>

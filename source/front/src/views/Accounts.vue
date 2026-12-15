@@ -129,6 +129,11 @@ async function submitOpen() {
   }
 }
 
+/** 存款证明：按账户当前余额出具，新窗口打印。 */
+function balanceCert(a) {
+  window.open(portalApi.balanceCertificateUrl(a.accountNo), '_blank')
+}
+
 /** 关户：余额必须为零，关完不可恢复。 */
 async function closeAccount(a) {
   const { value } = await ElMessageBox.prompt(
@@ -176,6 +181,7 @@ async function closeAccount(a) {
           {{ a.accountNo }}<br />{{ a.accountName }}
           <div v-if="a.status === 'CLOSED'" class="muted">已关户 · {{ a.closeReason }}</div>
           <div v-else class="stat-act">
+            <el-button link type="primary" size="small" @click.stop="balanceCert(a)">存款证明</el-button>
             <el-button link type="danger" size="small" @click.stop="closeAccount(a)">关户</el-button>
           </div>
         </div>

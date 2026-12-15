@@ -141,6 +141,10 @@ export default {
   receiptUrl: txnNo => `${request.defaults.baseURL}/bank/txns/${txnNo}/receipt`,
   /** 对账单打印页：A4 横向。 */
   statementPrintUrl: no => `${request.defaults.baseURL}/bank/statements/${no}/print`,
+  /** 单位定期存单。 */
+  depositCertificateUrl: no => `${request.defaults.baseURL}/bank/time-deposits/${no}/certificate`,
+  /** 存款证明。 */
+  balanceCertificateUrl: accountNo => `${request.defaults.baseURL}/bank/accounts/${accountNo}/balance-certificate`,
   /** 批量代发。 */
   batchList: params => request.get('/bank/batch-payments', { params }),
   batchSummary: () => request.get('/bank/batch-payments/summary'),
