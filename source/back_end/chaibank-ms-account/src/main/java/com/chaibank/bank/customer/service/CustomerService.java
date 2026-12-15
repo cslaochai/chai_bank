@@ -48,6 +48,10 @@ public class CustomerService {
     @Value("${chaibank.customer.kyc-years:2}")
     private int kycYears;
 
+    /** 未传经办人时的默认值，避免审计字段为空。 */
+    @Value("${chaibank.customer.default-operator:system}")
+    private String defaultOperator;
+
     /**
      * 客户列表。
      *
@@ -112,7 +116,7 @@ public class CustomerService {
         c.setKycExpireDate(parseDate(dto.kycExpireDate(), LocalDate.now().plusYears(kycYears)));
         c.setOrgNo(StringUtils.hasText(dto.orgNo()) ? dto.orgNo().trim() : defaultOrg);
         c.setStatus(Enums.CustomerStatus.ACTIVE.name());
-        c.setOperator(dto.operator());
+        c.setOperator(StringUtils.hasText(dto.operator()) ? dto.operator().trim() : defaultOperator);
         c.setRemark(dto.remark());
         c.setCreatedAt(LocalDateTime.now());
         c.setUpdatedAt(LocalDateTime.now());
@@ -257,7 +261,7 @@ public class CustomerService {
 
         r.put("depositCount", count("select count(*) from bank_time_deposit d "
                 + "join bank_account a on d.account_no = a.account_no "
-                + "where a.owner_ref = ? and d.status = ?", customerNo, Enums.TimeDepositStatus.ACTIVE.name()));
+                + "where a.customer_no = ? and d.status = ?", customerNo, Enums.TimeDepositStatus.ACTIVE.name()));
 
         Long warn = null;
         if (c.getKycExpireDate() != null) {

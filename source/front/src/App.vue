@@ -85,7 +85,8 @@ const navs = [
     items: [
       { path: '/fx', label: '结售汇', icon: Sort },
       { path: '/time-deposits', label: '定期存款', icon: Wallet },
-      { path: '/credits', label: '授信与贷款', icon: TrendCharts }
+      { path: '/credits', label: '授信与贷款', icon: TrendCharts },
+      { path: '/interest', label: '活期计息', icon: Coin }
     ]
   },
   {

@@ -206,6 +206,14 @@ export default {
   closeAccount: (no, reason) =>
     request.post(`/bank/accounts/${no}/close`, null, { params: { reason } }),
 
+  /** 活期计息。 */
+  interestSummary: () => request.get('/bank/interest/summary'),
+  interestAccounts: () => request.get('/bank/interest/accounts'),
+  interestAccruals: (no, limit) => request.get(`/bank/interest/accruals/${no}`, { params: { limit } }),
+  interestAccrue: bizDate => request.post('/bank/interest/accrue', null, { params: { bizDate } }),
+  interestSettle: no => request.post(`/bank/interest/settle/${no}`),
+  interestSettleAll: () => request.post('/bank/interest/settle-all'),
+
   /** 待办聚合。 */
   todos: () => request.get('/bank/todos'),
 

@@ -1042,4 +1042,40 @@ public final class Enums {
             return label;
         }
     }
+
+    /** 活期计息状态。 */
+    public enum AccrualStatus {
+        /** 已计提，尚未入账。 */
+        ACCRUED("已计提"),
+        /** 已结息，利息已入账。 */
+        SETTLED("已结息");
+
+        private final String label;
+
+        AccrualStatus(String label) {
+            this.label = label;
+        }
+
+        /** 中文名。 */
+        public String label() {
+            return label;
+        }
+    }
+
+    /** 利率状态。 */
+    public enum RateStatus {
+        ACTIVE("生效"),
+        CLOSED("停用");
+
+        private final String label;
+
+        RateStatus(String label) {
+            this.label = label;
+        }
+
+        /** 中文名。 */
+        public String label() {
+            return label;
+        }
+    }
 }

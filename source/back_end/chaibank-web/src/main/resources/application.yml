@@ -158,6 +158,14 @@ chaibank:
     # 开户前是否要求尽调已通过
     require-kyc: ${CHAIBANK_ACCOUNT_REQUIRE_KYC:true}
     currencies: ${CHAIBANK_ACCOUNT_CURRENCIES:CNY,USD,EUR,HKD,SGD}
+  # 活期计息：按日计提、日终结息
+  interest:
+    # 计息天数基数
+    days-of-year: ${CHAIBANK_INTEREST_DAYS:365}
+    # 计提日可回拨的最大天数，演示补数据用
+    max-backfill-days: ${CHAIBANK_INTEREST_BACKFILL:730}
+    # 日终计提并结息的时点
+    settle-cron: ${CHAIBANK_INTEREST_CRON:0 50 23 * * ?}
   # 授信与流动资金贷款：额度占用、按实际天数计息
   loan:
     # 单笔放款起点（分），默认 1000 元
