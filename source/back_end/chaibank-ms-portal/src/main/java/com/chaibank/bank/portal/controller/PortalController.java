@@ -144,6 +144,12 @@ public class PortalController {
         return ApiResult.ok(statsService.stats());
     }
 
+    /** 看板走势：近 N 日授权、清算、出入账，末位是今天。 */
+    @GetMapping("/stats/trend")
+    public ApiResult<com.chaibank.portal.vo.TrendVO> trend(@RequestParam(defaultValue = "7") int days) {
+        return ApiResult.ok(statsService.trend(days));
+    }
+
     /** 账户列表，可按法人过滤。 */
     @GetMapping("/accounts")
     public ApiResult<List<BankAccount>> accounts(@RequestParam(required = false) String orgNo) {

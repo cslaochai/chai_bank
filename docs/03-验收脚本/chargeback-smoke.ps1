@@ -59,6 +59,21 @@ $metrics = (Invoke-WebRequest "$Base/actuator/prometheus").Content
 Check "prometheus 出指标" ($metrics -match "jvm_memory_used_bytes") "jvm_memory_used_bytes"
 Check "指标带应用标签" ($metrics -match 'application="chaibank-server"') "chaibank-server"
 
+# 反复跑会持续做拒付出账，收单行可用头寸会被压成负数；先按需柜面入金补足，再走流程
+$need = 30000 + 500000
+$avail = Avail $Acq
+if ($avail -lt $need) {
+  $topUp = $need - $avail
+  $null = Post "/api/bank/deposits" (@{
+      accountNo   = $Acq
+      amountMinor = $topUp
+      bizType     = "DEPOSIT"
+      refNo       = "TOPUP-CB-" + [DateTimeOffset]::Now.ToUnixTimeMilliseconds()
+      remark      = "拒付冒烟前补头寸"
+    } | ConvertTo-Json)
+  Write-Host ("  [INFO] 收单行可用头寸 {0} 不足，柜面入金 {1} 分" -f $avail, $topUp) -ForegroundColor Yellow
+}
+
 Write-Host "== 准备一笔已批准授权 =="
 $auth = NewAuth 30000
 Check "授权批准" ($auth.result -eq "APPROVED") "$($auth.authNo) $($auth.amountMinor)"

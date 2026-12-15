@@ -165,5 +165,19 @@ if ($Cbs.Count -gt 0) {
 }
 
 Write-Host ""
+Write-Host "== 看板走势 =="
+$Trend = Get2 "/api/portal/stats/trend?days=7"
+Check "走势-默认 7 天" ($Trend.days -eq 7 -and $Trend.points.Count -eq 7) ("$($Trend.days) 天 / $($Trend.points.Count) 点")
+Check "走势-末位是今天" ($Trend.points[-1].date -eq (Get-Date).ToString("yyyy-MM-dd")) $Trend.points[-1].date
+$p0 = $Trend.points[0]
+$fields = @("date", "authCount", "authApproved", "authAmountMinor", "clearingCount", "clearingAmountMinor", "creditMinor", "debitMinor")
+$missing = @($fields | Where-Object { $p0.PSObject.Properties.Name -notcontains $_ })
+Check "走势-点位字段齐" ($missing.Count -eq 0) ($fields -join ",")
+$BadAuth = @($Trend.points | Where-Object { $_.authApproved -gt $_.authCount })
+Check "走势-通过数不超请求数" ($BadAuth.Count -eq 0) ("异常 " + $BadAuth.Count)
+$Big = Get2 "/api/portal/stats/trend?days=999"
+Check "走势-天数钳到 30" ($Big.days -eq 30 -and $Big.points.Count -eq 30) ("$($Big.days) 天")
+
+Write-Host ""
 Write-Host ("合计 通过 {0} / 失败 {1}" -f $ok, $bad) -ForegroundColor ($(if ($bad -eq 0) { "Green" } else { "Red" }))
 if ($bad -gt 0) { exit 1 }

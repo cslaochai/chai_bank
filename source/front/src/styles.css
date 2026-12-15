@@ -172,6 +172,14 @@ body {
 .stat-value small { font-size: 13px; font-weight: 400; color: var(--his-muted); margin-left: 4px; }
 .stat-foot { margin-top: 6px; font-size: 12px; color: var(--his-muted); }
 
+.chart-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.chart-box { border: 1px solid var(--his-card-border); border-radius: var(--his-radius); padding: 10px 12px 4px; }
+.chart-title { font-size: 13px; font-weight: 600; padding: 2px 4px 6px; }
+.chart-sub { font-weight: 400; font-size: 12px; color: var(--his-muted); margin-left: 6px; }
+@media (max-width: 1280px) {
+  .chart-grid { grid-template-columns: minmax(0, 1fr); }
+}
+
 .money { font-variant-numeric: tabular-nums; }
 .money-in { color: var(--his-ok); }
 .money-out { color: var(--his-bad); }

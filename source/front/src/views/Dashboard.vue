@@ -1,12 +1,15 @@
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import portalApi from '@/api/portal'
+import TrendChart from '@/components/TrendChart.vue'
 import { accountTypeText, authResultText, authResultType, money, time } from '@/lib/format'
 import { loadOrgs, orgName, orgState, regionText } from '@/lib/orgs'
 
 const overview = ref(null)
 const stats = ref(null)
 const auths = ref([])
+const trend = ref({ days: 7, points: [] })
+const trendDays = ref(7)
 const loading = ref(false)
 const orgs = orgState
 
@@ -35,10 +38,46 @@ async function load() {
     overview.value = await portalApi.overview()
     stats.value = await portalApi.stats()
     auths.value = await portalApi.auths(8)
+    trend.value = await portalApi.trend(trendDays.value)
   } finally {
     loading.value = false
   }
 }
+
+async function loadTrend() {
+  trend.value = await portalApi.trend(trendDays.value)
+}
+
+const trendLabels = computed(() => trend.value.points.map(p => p.date.slice(5)))
+
+const authSeries = computed(() => [
+  { name: '授权笔数', color: '#409eff', type: 'bar', values: trend.value.points.map(p => p.authCount) },
+  { name: '通过笔数', color: '#67c23a', type: 'bar', values: trend.value.points.map(p => p.authApproved) }
+])
+
+const amountSeries = computed(() => [
+  { name: '授权金额', color: '#409eff', type: 'line', values: trend.value.points.map(p => p.authAmountMinor / 100) },
+  { name: '清算金额', color: '#e6a23c', type: 'line', values: trend.value.points.map(p => p.clearingAmountMinor / 100) }
+])
+
+const flowSeries = computed(() => [
+  { name: '入账', color: '#67c23a', type: 'bar', values: trend.value.points.map(p => p.creditMinor / 100) },
+  { name: '出账', color: '#f56c6c', type: 'bar', values: trend.value.points.map(p => p.debitMinor / 100) }
+])
+
+const clearingCountSeries = computed(() => [
+  { name: '清算报文', color: '#909399', type: 'bar', values: trend.value.points.map(p => p.clearingCount) }
+])
+
+const asInt = v => String(Math.round(v))
+const asYuan = v => {
+  const n = Number(v)
+  if (n >= 100000000) return (n / 100000000).toFixed(1).replace(/\.0$/, '') + '亿'
+  if (n >= 10000) return (n / 10000).toFixed(0) + '万'
+  return String(Math.round(n))
+}
+
+watch(trendDays, loadTrend)
 
 onMounted(async () => {
   await loadOrgs()
@@ -124,6 +163,37 @@ onMounted(async () => {
         <div class="stat-label">待处理出款</div>
         <div class="stat-value">{{ overview?.pendingPayouts ?? 0 }}<small>笔</small></div>
         <div class="stat-foot">受理未终态，自动推进中</div>
+      </div>
+    </div>
+
+    <div class="card mt-4">
+      <div class="row">
+        <strong>近日走势</strong>
+        <span class="hint">授权、清算、出入账按自然日切片，末位是今天</span>
+        <div class="spacer" />
+        <el-radio-group v-model="trendDays" size="small">
+          <el-radio-button :value="7">7 天</el-radio-button>
+          <el-radio-button :value="14">14 天</el-radio-button>
+          <el-radio-button :value="30">30 天</el-radio-button>
+        </el-radio-group>
+      </div>
+      <div class="chart-grid mt-3">
+        <div class="chart-box">
+          <div class="chart-title">授权笔数 <span class="chart-sub">通过 / 请求</span></div>
+          <TrendChart :labels="trendLabels" :series="authSeries" :formatter="asInt" :height="170" />
+        </div>
+        <div class="chart-box">
+          <div class="chart-title">授权与清算金额 <span class="chart-sub">元，多币种未折算</span></div>
+          <TrendChart :labels="trendLabels" :series="amountSeries" :formatter="asYuan" :height="170" />
+        </div>
+        <div class="chart-box">
+          <div class="chart-title">出入账 <span class="chart-sub">元</span></div>
+          <TrendChart :labels="trendLabels" :series="flowSeries" :formatter="asYuan" :height="170" />
+        </div>
+        <div class="chart-box">
+          <div class="chart-title">清算报文笔数 <span class="chart-sub">含回执与退汇</span></div>
+          <TrendChart :labels="trendLabels" :series="clearingCountSeries" :formatter="asInt" :height="170" />
+        </div>
       </div>
     </div>
 

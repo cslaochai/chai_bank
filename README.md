@@ -104,6 +104,7 @@ chai_bank 是一套银行端模拟系统，独立部署（端口 8096，独立�
 **数据字典统一出口**：码值与中文名只在 `Enums` 维护一处，`/api/bank/meta/dicts` 一次性吐出 22 个枚举的 `code + label`，前端 `lib/dict.js` 全局拉一次，工单状态、拒付阶段、票据状态、卡状态、报文类型都不再各页各写一份映射；组包、报表、页面渲染用的是同一套口径。
 
 **常量收口**：截止时间、SLA 小时、MAC 密钥、默认 MTI 这类会变的参数全部进 `application.yml`（`chaibank.session.cut.*`、`chaibank.ticket.sla.*`、`chaibank.network.*`），状态、类型、优先级全部走枚举，service 里不再出现裸字符串。
+**看板走势**：首页按自然日切近 7 / 14 / 30 天，授权笔数与通过笔数、授权与清算金额、出入账、清算报文笔数四张图，末位是今天；数据来自 `/api/portal/stats/trend`，一天一次聚合，图表是手写 SVG，悬停出当日明细，不引前端图表库。
 **监控**：`/actuator/health` 探活、`/actuator/prometheus` 出指标，带 `application=chaibank-server` 标签，可直接接 Prometheus + Grafana 看 JVM、HTTP 与业务积压。
 
 ## 技术栈
@@ -232,7 +233,7 @@ pwsh -NoProfile -File docs\03-验收脚本\clearing-smoke.ps1
 - 未建 CA，机构间身份靠公私钥对；演示密钥明文写在配置里
 - 库名 `chaibank`、Java 包 `com.chaibank` 已与目录/模块统一
 - 单机单库，没有分库分表，也没有做多活与灾备
-- 前端无图表库，总览页是卡片 + 表格，不画资金流向图
+- 前端不引图表库：看板四张走势图是手写 SVG（`components/TrendChart.vue`），只用柱/折线与悬停浮层，没有饼图、热力图和地图
 
 ## 联系与许可
 
