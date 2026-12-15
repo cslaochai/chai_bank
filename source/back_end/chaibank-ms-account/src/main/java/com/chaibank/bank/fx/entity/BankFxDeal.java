@@ -18,8 +18,8 @@ import java.time.LocalDateTime;
 public class BankFxDeal {
 
     /** 主键。 */
-    @TableId(type = IdType.ASSIGN_ID)
-    private Long id;
+    @TableId(value = "deal_id", type = IdType.ASSIGN_ID)
+    private Long dealId;
 
     /** 成交编号。 */
     private String dealNo;

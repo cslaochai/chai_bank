@@ -22,7 +22,7 @@ public class BankFxDealRepository {
     public List<BankFxDeal> list(String dealType, int limit) {
         return mapper.selectList(Wrappers.<BankFxDeal>lambdaQuery()
                 .eq(dealType != null && !dealType.isBlank(), BankFxDeal::getDealType, dealType)
-                .orderByDesc(BankFxDeal::getId)
+                .orderByDesc(BankFxDeal::getDealId)
                 .last("LIMIT " + Math.min(Math.max(limit, 1), 500)));
     }
 

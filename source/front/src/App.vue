@@ -2,7 +2,7 @@
 import { computed, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessageBox } from 'element-plus'
-import { Coin, Connection, CreditCard, Document, Key, Lock, Money, Notebook, Postcard, Promotion, RefreshLeft, Right, SetUp, SwitchButton, TrendCharts, UserFilled, Warning } from '@element-plus/icons-vue'
+import { Coin, Connection, CreditCard, Document, Key, Lock, Money, Notebook, Postcard, Promotion, RefreshLeft, Right, SetUp, Sort, SwitchButton, TrendCharts, UserFilled, Warning } from '@element-plus/icons-vue'
 import { auth, clearAuth, loadAuth } from '@/lib/auth'
 
 const route = useRoute()
@@ -20,6 +20,7 @@ const navs = [
   { path: '/batch', label: '批量代发', icon: SetUp },
   { path: '/operators', label: '操作员与权限', icon: UserFilled, adminOnly: true },
   { path: '/freezes', label: '冻结与止付', icon: Lock, adminOnly: true },
+  { path: '/fx', label: '结售汇', icon: Sort },
   { path: '/payouts', label: '出款业务', icon: Money },
   { path: '/statements', label: '对账单', icon: Document },
   { path: '/ledger', label: '记账分录', icon: Notebook },

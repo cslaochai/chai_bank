@@ -18,8 +18,8 @@ import java.time.LocalDateTime;
 public class BankFxRate {
 
     /** 主键。 */
-    @TableId(type = IdType.ASSIGN_ID)
-    private Long id;
+    @TableId(value = "rate_id", type = IdType.ASSIGN_ID)
+    private Long rateId;
 
     /** 币对，如 USD/CNY。 */
     private String pairCode;

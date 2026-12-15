@@ -36,8 +36,8 @@ chai_bank 是一套银行端模拟系统，独立部署（端口 8096，独立�
 | 维度 | 现状 |
 |---|---|
 | 后端 | 8 个 Maven 模块，单一可部署单元 |
-| 管理端 | 17 个页面 + 登录：总览、账户与流水、转账与复核、批量代发、操作员与权限、冻结与止付、出款、对账单、记账分录、卡授权监控、卡片管理、网络与清算、跨境清算、拒付处理、运营与日终、监管报送、接口密钥 |
-| 数据库 | MySQL 8，39 张表 / 25 个建表脚本，主键统一雪花号 |
+| 管理端 | 18 个页面 + 登录：总览、账户与流水、转账与复核、批量代发、操作员与权限、冻结与止付、结售汇、出款、对账单、记账分录、卡授权监控、卡片管理、网络与清算、跨境清算、拒付处理、运营与日终、监管报送、接口密钥 |
+| 数据库 | MySQL 8，41 张表 / 26 个建表脚本，主键统一雪花号 |
 | 接口 | 网银面 `/api/portal/**`（Bearer 令牌）、机机面 `/api/bank/**`（合作方签名验签） |
 | 存量数据 | 2 家法人、6 个账户、6 家清算成员、1382 条记账分录、86 笔卡授权 |
 
@@ -101,7 +101,7 @@ chai_bank 是一套银行端模拟系统，独立部署（端口 8096，独立�
 
 **8583 按字典真实组包**：域长度与类型全部读 `bank_iso8583_field`——定长数字左补 0、字符右补空格，`LLVAR` 两位长度前缀、`LLLVAR` 三位长度前缀，二进制域（DE52、DE55）长度按字节算、值走十六进制，用到的域超过 64 个自动补次位图；`withMac=true` 按 ISO 9797-1 算法 3 打 DE128 MAC。网络页能直接组包、解包、改一位看 MAC 报错，报文既给可读串也给 hex，对端拿去就能发。
 
-**数据字典统一出口**：码值与中文名只在 `Enums` 维护一处，`/api/bank/meta/dicts` 一次性吐出 29 个枚举的 `code + label`，前端 `lib/dict.js` 全局拉一次，工单状态、拒付阶段、票据状态、卡状态、报文类型都不再各页各写一份映射；组包、报表、页面渲染用的是同一套口径。
+**数据字典统一出口**：码值与中文名只在 `Enums` 维护一处，`/api/bank/meta/dicts` 一次性吐出 32 个枚举的 `code + label`，前端 `lib/dict.js` 全局拉一次，工单状态、拒付阶段、票据状态、卡状态、报文类型都不再各页各写一份映射；组包、报表、页面渲染用的是同一套口径。
 
 **常量收口**：截止时间、SLA 小时、MAC 密钥、默认 MTI、转账限额与手续费、清算发起成员这类会变的参数全部进 `application.yml`（`chaibank.session.cut.*`、`chaibank.ticket.sla.*`、`chaibank.network.*`、`chaibank.transfer.*`），状态、类型、优先级全部走枚举，service 里不再出现裸字符串。
 **转账与双人复核**：网银录入指令后按金额分流——低于免复核阈值（默认 5 万元）直接执行，达到阈值必须他人复核；复核人等于录入人、非录入人撤销、非待复核态复核、重复录入一律拦下，每一步 `SUBMIT / APPROVE / REJECT / CANCEL` 都留痕。行内转账当场两腿记账（付款户 `DEBIT`、收款户 `CREDIT`、手续费入营运户），跨行与跨境先把款项收进本行清算户，再交给清算域发 `pacs.008`，跨境按账户币种自动切境内/境外法人发起。收款人簿按法人隔离，同账号同行号唯一，被引用一次累加一次使用次数。
@@ -110,6 +110,8 @@ chai_bank 是一套银行端模拟系统，独立部署（端口 8096，独立�
 **操作员与权限**：制单、复核不再自由填字符串，全部挂到 `bank_operator` 在册人员——角色 `MAKER / CHECKER / ADMIN` 决定能不能录、能不能批，`bank_operator_account` 决定能不能从某个户付款，单笔与单日限额按人算（与账户维度日累计各算一遍，两道都过才放行）。同人复核、停用或锁定的人办理业务、未授权账户出款都在入口拦下；操作员页可增删改、启停、整体替换账户授权，角色和状态的中文名走同一套数据字典。`operator-permission-smoke.ps1` 39 项覆盖角色牵制、限额与账户授权。
 
 **登录即操作员**：网银登录先查 `bank_operator`，在册人员用自己的口令进系统，姓名、部门、角色都取自操作员表（`MAKER→OPERATOR`、`CHECKER→CHECKER`、`ADMIN→ADMIN`），查不到才回落原 `bank_user`。前端按角色过滤菜单，操作员管理、冻结止付、接口密钥三页只对管理员开放，其余人看不到入口；顶栏带角色胶囊。`login-role-smoke.ps1` 22 项覆盖四种身份登录、角色映射、错口令、停用启用与口令重置。
+
+**结售汇**：客户与银行换汇，结汇走现汇买入价、购汇走现汇卖出价，牌价按币对留时间档，成交把当时的价一并落表，事后复算不受牌价变动影响。一笔成交只动两个账户各一次——外币户与人民币户同一事务进出，手续费并进人民币腿，结汇到手扣费、购汇付出加费，余额与流水始终对得上。外币户冻结或销户、币种与币对不符、两个账户填成同一个、低于起做额或超单笔上限全在入口拦下。`fx-smoke.ps1` 33 项覆盖牌价买卖价关系、结汇购汇折算与手续费、两户余额联动、7 类异常拦截与汇总过滤。
 **冻结与止付**：全额冻结把账户置 FROZEN、动账只进不出（入账 SQL 允许 ACTIVE 与 FROZEN，扣账只认 ACTIVE）；部分冻结只占可用余额、账面不动，解冻原额加回；止付余额与可用都不动，只在出款入口按登记拦。转账、批量代发、出款三条路径共用一套出款前校验，同一账户可叠加多条登记，解冻全额时若还有别的全额未解先拦一次。带有效期的登记由 `FreezeExpireJob` 每分钟扫一次自动解冻。`freeze-smoke.ps1` 31 项覆盖三种冻结、只收不付、重复冻结、重复解冻与解冻后链路恢复。
 **看板走势**：首页按自然日切近 7 / 14 / 30 天，授权笔数与通过笔数、授权与清算金额、出入账、清算报文笔数四张图，末位是今天；数据来自 `/api/portal/stats/trend`，一天一次聚合，图表是手写 SVG，悬停出当日明细，不引前端图表库。
 **监控**：`/actuator/health` 探活、`/actuator/prometheus` 出指标，带 `application=chaibank-server` 标签，可直接接 Prometheus + Grafana 看 JVM、HTTP 与业务积压。
@@ -141,7 +143,7 @@ chai_bank 是一套银行端模拟系统，独立部署（端口 8096，独立�
 
 | 项 | 口径 |
 |---|---|
-| 表数量 | 39 张 / 25 个脚本（`docs/01-初始化DDL/01` → `25`，19 为加列与索引、20 为字典表、21 转账与复核、22 批量代发、23 操作员与权限、24 账户冻结、25 操作员口令） |
+| 表数量 | 41 张 / 26 个脚本（`docs/01-初始化DDL/01` → `26`，19 为加列与索引、20 为字典表、21 转账与复核、22 批量代发、23 操作员与权限、24 账户冻结、25 操作员口令、26 结售汇） |
 | 主键 | `bigint` 雪花号，应用侧生成，列上不带 `AUTO_INCREMENT` |
 | 金额 | `bigint` 分，不用小数；报文金额按币种格式化两位小数 |
 | 枚举 | 落 `varchar`，不建 MySQL 原生 `ENUM` |
@@ -176,10 +178,10 @@ chai_bank/
 │   │   └── chaibank-web/        启动模块，端口 8096
 │   └── front/                   Vue 3 网银端，端口 5179
 └── docs/
-    ├── 01-初始化DDL/            25 个脚本，39 张表
-    ├── 02-接口清单.md           四十八章，含报文、清算文件、卡片、运营、转账、代发、操作员权限与登录角色
+    ├── 01-初始化DDL/            26 个脚本，41 张表
+    ├── 02-接口清单.md           五十章，含报文、清算文件、卡片、运营、转账、代发、操作员权限、登录角色与结售汇
     ├── 03-三本账对接.md         平台账 / 通道账 / 银行账怎么对上
-    ├── 03-验收脚本/             clearing-smoke / chargeback-smoke / ops-card-smoke / session-sign-sla-smoke / compliance-key-smoke / aml-delivery-export / dictionary-reversal-report / transfer-approval-smoke / batch-payment-smoke / operator-permission-smoke / freeze-smoke / login-role-smoke / constant-dict-8583-smoke
+    ├── 03-验收脚本/             clearing-smoke / chargeback-smoke / ops-card-smoke / session-sign-sla-smoke / compliance-key-smoke / aml-delivery-export / dictionary-reversal-report / transfer-approval-smoke / batch-payment-smoke / operator-permission-smoke / freeze-smoke / login-role-smoke / fx-smoke / constant-dict-8583-smoke
     └── shots/                   页面截图
 ```
 
@@ -232,6 +234,7 @@ pwsh -NoProfile -File docs\03-验收脚本\clearing-smoke.ps1
 | `chaibank.transfer.*` | 限额、手续费、默认收款行与法人 | 转账与双人复核的可变参数 |
 | `chaibank.batch.*` | 单批条数、单条与整批上限 | 批量代发 |
 | `chaibank.operator.*` | 默认限额、默认法人、是否校验账户授权 | 操作员与权限 |
+| `chaibank.fx.*` | 默认币对、费率、起做额、单笔上限、默认账户、点差与仿真波动 | 结售汇 |
 
 前端开发代理见 `source/front/vite.config.js`，`/api` 转发到 8096。
 

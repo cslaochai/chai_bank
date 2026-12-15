@@ -170,5 +170,13 @@ export default {
     request.post(`/bank/freezes/${no}/release`, null, { params: { operator, reason } }),
   freezeExpire: () => request.post('/bank/freezes/expire'),
   operatorBind: (opNo, accountNos, canPay) =>
-    request.post(`/bank/operators/${opNo}/accounts`, accountNos, { params: { canPay } })
+    request.post(`/bank/operators/${opNo}/accounts`, accountNos, { params: { canPay } }),
+  /** 结售汇。 */
+  fxRates: () => request.get('/bank/fx/rates'),
+  fxHistory: (pairCode, limit) =>
+    request.get(`/bank/fx/rates/${encodeURIComponent(pairCode)}/history`, { params: { limit } }),
+  fxDeals: params => request.get('/bank/fx/deals', { params }),
+  fxSummary: () => request.get('/bank/fx/summary'),
+  fxConfig: () => request.get('/bank/fx/config'),
+  fxDeal: body => request.post('/bank/fx/deals', body)
 }

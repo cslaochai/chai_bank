@@ -10,6 +10,7 @@ const routes = [
   { path: '/batch', component: () => import('@/views/BatchPay.vue'), meta: { title: '批量代发' } },
   { path: '/operators', component: () => import('@/views/Operators.vue'), meta: { title: '操作员与权限' } },
   { path: '/freezes', component: () => import('@/views/Freezes.vue'), meta: { title: '冻结与止付' } },
+  { path: '/fx', component: () => import('@/views/Fx.vue'), meta: { title: '结售汇' } },
   { path: '/payouts', component: () => import('@/views/Payouts.vue'), meta: { title: '出款业务' } },
   { path: '/statements', component: () => import('@/views/Statements.vue'), meta: { title: '对账单' } },
   { path: '/ledger', component: () => import('@/views/Ledger.vue'), meta: { title: '记账分录' } },

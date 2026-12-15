@@ -28,11 +28,14 @@ public class BankFxRateRepository {
 
     /** 各币对的最新一条，用于牌价牌面展示。 */
     public List<BankFxRate> latestOfEachPair() {
-        List<String> pairs = mapper.selectList(Wrappers.<BankFxRate>lambdaQuery()
-                        .select(BankFxRate::getPairCode)
-                        .groupBy(BankFxRate::getPairCode))
-                .stream().map(BankFxRate::getPairCode).distinct().toList();
-        return pairs.stream().map(this::latest).filter(java.util.Objects::nonNull).toList();
+        List<BankFxRate> all = mapper.selectList(Wrappers.<BankFxRate>lambdaQuery()
+                .le(BankFxRate::getEffectiveAt, LocalDateTime.now())
+                .orderByDesc(BankFxRate::getEffectiveAt));
+        java.util.Map<String, BankFxRate> latest = new java.util.LinkedHashMap<>();
+        for (BankFxRate r : all) {
+            latest.putIfAbsent(r.getPairCode(), r);
+        }
+        return new java.util.ArrayList<>(latest.values());
     }
 
     /** 某币对的历史牌价，按时间倒序。 */
