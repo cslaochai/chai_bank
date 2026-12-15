@@ -145,6 +145,13 @@ chaibank:
     # 买卖点差（万分比），买入价下浮、卖出价上浮
     spread-bps: ${CHAIBANK_FX_SPREAD_BPS:15}
   # 授信与流动资金贷款：额度占用、按实际天数计息
+  # 客户主档：默认归属法人、国别与尽调有效期
+  customer:
+    default-org: ${CHAIBANK_CUSTOMER_ORG:CHB-CN}
+    default-country: ${CHAIBANK_CUSTOMER_COUNTRY:CN}
+    # 建档未填尽调到期日时，按此年数顺延
+    kyc-years: ${CHAIBANK_CUSTOMER_KYC_YEARS:2}
+  # 授信与流动资金贷款：额度占用、按实际天数计息
   loan:
     # 单笔放款起点（分），默认 1000 元
     min-amount-minor: ${CHAIBANK_LOAN_MIN_MINOR:100000}

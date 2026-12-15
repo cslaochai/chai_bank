@@ -944,4 +944,93 @@ public final class Enums {
             return label;
         }
     }
+
+    /** 客户类型。 */
+    public enum CustomerType {
+        ENTERPRISE("对公"),
+        INDIVIDUAL("对私");
+
+        private final String label;
+
+        CustomerType(String label) {
+            this.label = label;
+        }
+
+        /** 中文名。 */
+        public String label() {
+            return label;
+        }
+    }
+
+    /** 证件类型。 */
+    public enum CertType {
+        USCC("统一社会信用代码"),
+        ID_CARD("身份证"),
+        PASSPORT("护照");
+
+        private final String label;
+
+        CertType(String label) {
+            this.label = label;
+        }
+
+        /** 中文名。 */
+        public String label() {
+            return label;
+        }
+    }
+
+    /** 客户风险等级。 */
+    public enum RiskLevel {
+        LOW("低"),
+        MEDIUM("中"),
+        HIGH("高");
+
+        private final String label;
+
+        RiskLevel(String label) {
+            this.label = label;
+        }
+
+        /** 中文名。 */
+        public String label() {
+            return label;
+        }
+    }
+
+    /** KYC 状态。 */
+    public enum KycStatus {
+        PENDING("待补"),
+        PASSED("已通过"),
+        EXPIRED("已过期");
+
+        private final String label;
+
+        KycStatus(String label) {
+            this.label = label;
+        }
+
+        /** 中文名。 */
+        public String label() {
+            return label;
+        }
+    }
+
+    /** 客户状态。 */
+    public enum CustomerStatus {
+        ACTIVE("正常"),
+        FROZEN("冻结"),
+        CLOSED("销户");
+
+        private final String label;
+
+        CustomerStatus(String label) {
+            this.label = label;
+        }
+
+        /** 中文名。 */
+        public String label() {
+            return label;
+        }
+    }
 }

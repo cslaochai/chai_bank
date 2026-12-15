@@ -23,12 +23,21 @@ const draw = reactive({
 })
 
 const creditForm = reactive({
+  customerNo: '',
   customerName: '',
   totalYuan: 0,
   annualRate: 3.85,
   expireDate: '',
   remark: ''
 })
+
+const customers = ref([])
+
+// 选中客户后把名称带过去，开立授信时以客户号为准，重名也不会挂错户
+function pickCustomer(no) {
+  const c = customers.value.find(x => x.customerNo === no)
+  creditForm.customerName = c ? c.customerName : ''
+}
 
 const selected = computed(() => credits.value.find(c => c.creditNo === draw.creditNo))
 
@@ -51,6 +60,7 @@ async function load() {
     credits.value = await portalApi.credits()
     loans.value = await portalApi.loans()
     summary.value = await portalApi.loanSummary()
+    customers.value = await portalApi.customers({ status: 'ACTIVE' })
     if (!draw.creditNo && credits.value.length) {
       const usable = credits.value.find(c => c.status === 'ACTIVE')
       if (usable) draw.creditNo = usable.creditNo
@@ -130,6 +140,7 @@ async function submitCredit() {
     return
   }
   await portalApi.creditOpen({
+    customerNo: creditForm.customerNo,
     customerName: creditForm.customerName,
     totalMinor: total,
     annualRate: Number(creditForm.annualRate),
@@ -138,6 +149,7 @@ async function submitCredit() {
     remark: creditForm.remark
   })
   ElMessage.success('授信已开立')
+  creditForm.customerNo = ''
   creditForm.customerName = ''
   creditForm.totalYuan = 0
   creditForm.remark = ''
@@ -276,7 +288,10 @@ function refreshEstimates() {
         <div style="font-weight: 600; margin-bottom: 10px">开立授信</div>
         <el-form label-width="96px" size="small">
           <el-form-item label="客户名称">
-            <el-input v-model="creditForm.customerName" placeholder="企业全称" />
+            <el-select v-model="creditForm.customerNo" filterable placeholder="选择客户" @change="pickCustomer">
+              <el-option v-for="c in customers" :key="c.customerNo"
+                         :label="`${c.customerName}（${c.customerNo}）`" :value="c.customerNo" />
+            </el-select>
           </el-form-item>
           <el-form-item label="授信总额">
             <el-input v-model="creditForm.totalYuan" type="number"><template #append>元</template></el-input>

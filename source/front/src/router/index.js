@@ -6,6 +6,7 @@ const routes = [
   { path: '/', redirect: '/dashboard' },
   { path: '/dashboard', component: () => import('@/views/Dashboard.vue'), meta: { title: '首页总览' } },
   { path: '/accounts', component: () => import('@/views/Accounts.vue'), meta: { title: '账户与流水' } },
+  { path: '/customers', component: () => import('@/views/Customers.vue'), meta: { title: '客户管理' } },
   { path: '/transfers', component: () => import('@/views/Transfers.vue'), meta: { title: '转账与复核' } },
   { path: '/batch', component: () => import('@/views/BatchPay.vue'), meta: { title: '批量代发' } },
   { path: '/operators', component: () => import('@/views/Operators.vue'), meta: { title: '操作员与权限' } },

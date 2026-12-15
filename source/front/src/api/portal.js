@@ -191,6 +191,15 @@ export default {
   timeDepositBackdate: (no, days) =>
     request.post(`/bank/time-deposits/${no}/backdate`, null, { params: { days } }),
 
+  /** 客户主档。 */
+  customers: params => request.get('/bank/customers', { params }),
+  customerSummary: () => request.get('/bank/customers/summary'),
+  customerDetail: no => request.get(`/bank/customers/${no}`),
+  customerCreate: body => request.post('/bank/customers', body),
+  customerUpdate: (no, body) => request.post(`/bank/customers/${no}`, body),
+  customerStatus: (no, status) =>
+    request.post(`/bank/customers/${no}/status`, null, { params: { status } }),
+
   /** 待办聚合。 */
   todos: () => request.get('/bank/todos'),
 
@@ -207,3 +216,4 @@ export default {
   loanOverdue: () => request.post('/bank/loans/overdue'),
   loanSummary: () => request.get('/bank/loans/summary')
 }
+

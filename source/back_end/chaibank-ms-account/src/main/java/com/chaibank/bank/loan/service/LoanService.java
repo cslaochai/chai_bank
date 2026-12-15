@@ -8,6 +8,8 @@ import com.chaibank.account.service.BankAccountService;
 import com.chaibank.common.BizException;
 import com.chaibank.common.Enums;
 import com.chaibank.common.IdGen;
+import com.chaibank.customer.entity.BankCustomer;
+import com.chaibank.customer.service.CustomerService;
 import com.chaibank.loan.dto.LoanDTO;
 import com.chaibank.loan.entity.BankCredit;
 import com.chaibank.loan.entity.BankLoan;
@@ -17,6 +19,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+import org.springframework.util.StringUtils;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
@@ -42,6 +45,7 @@ public class LoanService {
     private final BankTxnRepository txns;
     private final BankCreditRepository credits;
     private final BankLoanRepository loans;
+    private final CustomerService customerService;
 
     /** 单笔放款下限（分）。 */
     @Value("${chaibank.loan.min-amount-minor:100000}")
@@ -86,7 +90,16 @@ public class LoanService {
      */
     @Transactional
     public BankCredit openCredit(LoanDTO dto) {
-        if (dto.customerName() == null || dto.customerName().isBlank()) {
+        // 客户号优先：传了就以档案为准，名称从档案取，避免同名客户挂错户
+        BankCustomer customer = null;
+        if (StringUtils.hasText(dto.customerNo())) {
+            customer = customerService.require(dto.customerNo());
+            if (Enums.CustomerStatus.CLOSED.name().equals(customer.getStatus())) {
+                throw new BizException("客户已销户，不能开立授信：" + customer.getCustomerNo());
+            }
+        }
+        String customerName = customer != null ? customer.getCustomerName() : dto.customerName();
+        if (customerName == null || customerName.isBlank()) {
             throw new BizException("客户名称不能为空");
         }
         if (dto.totalMinor() == null || dto.totalMinor() <= 0) {
@@ -109,7 +122,8 @@ public class LoanService {
 
         BankCredit c = new BankCredit();
         c.setCreditNo(IdGen.next("CR"));
-        c.setCustomerName(dto.customerName());
+        c.setCustomerNo(customer != null ? customer.getCustomerNo() : customerService.customerNoOf(customerName));
+        c.setCustomerName(customerName);
         c.setOrgNo(dto.orgNo() == null || dto.orgNo().isBlank() ? defaultOrg : dto.orgNo());
         c.setCurrency("CNY");
         c.setTotalMinor(dto.totalMinor());

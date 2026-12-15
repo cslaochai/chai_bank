@@ -28,6 +28,9 @@ public class BankCredit {
     /** 客户名称。 */
     private String customerName;
 
+    /** 客户号。 */
+    private String customerNo;
+
     /** 归属法人。 */
     private String orgNo;
 

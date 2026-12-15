@@ -41,9 +41,10 @@ const navs = [
   { path: '/dashboard', label: '首页总览', icon: TrendCharts },
   {
     group: 'account',
-    label: '账户与资金',
+    label: '客户与账户',
     icon: Coin,
     items: [
+      { path: '/customers', label: '客户管理', icon: UserFilled },
       { path: '/accounts', label: '账户与流水', icon: Coin },
       { path: '/freezes', label: '冻结与止付', icon: Lock, adminOnly: true }
     ]
