@@ -234,3 +234,48 @@ body {
   color: var(--his-muted);
   line-height: 1.7;
 }
+/* 顶栏待办铃铛与抽屉 */
+.topbar-bell {
+  display: inline-flex;
+  align-items: center;
+  margin-right: 14px;
+  cursor: pointer;
+  color: #0d2b45;
+}
+.todo-sum {
+  padding: 10px 12px;
+  margin-bottom: 10px;
+  background: #f2f7fb;
+  border: 1px solid #dbe7f1;
+  border-radius: 8px;
+  font-size: 12px;
+  color: #445c73;
+}
+.todo-sum b { color: #0d2b45; }
+.todo-item {
+  position: relative;
+  padding: 10px 12px 26px;
+  margin-bottom: 8px;
+  border: 1px solid #e3ebf3;
+  border-radius: 8px;
+  cursor: pointer;
+  background: #fff;
+}
+.todo-item:hover { border-color: #7fb2d9; background: #f7fbfe; }
+.todo-item.zero { opacity: .5; }
+.todo-main { display: flex; align-items: center; gap: 8px; }
+.todo-title { font-size: 13px; color: #0d2b45; font-weight: 600; }
+.todo-side {
+  position: absolute;
+  right: 12px;
+  top: 12px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: #8aa2b8;
+}
+.todo-count { font-size: 15px; font-weight: 700; color: #0d2b45; }
+.todo-hint { margin-top: 4px; font-size: 12px; color: #7d94a9; }
+.todo-dot { width: 6px; height: 6px; border-radius: 50%; background: #a7bccd; }
+.todo-dot.warn { background: #e6a23c; }
+.todo-dot.danger { background: #d9534f; }

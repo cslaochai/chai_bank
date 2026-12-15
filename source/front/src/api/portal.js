@@ -191,6 +191,9 @@ export default {
   timeDepositBackdate: (no, days) =>
     request.post(`/bank/time-deposits/${no}/backdate`, null, { params: { days } }),
 
+  /** 待办聚合。 */
+  todos: () => request.get('/bank/todos'),
+
   /** 授信与流动资金贷款。 */
   credits: () => request.get('/bank/credits'),
   usableCredits: () => request.get('/bank/credits/usable'),

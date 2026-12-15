@@ -179,12 +179,13 @@ chai_bank/
 │   └── front/                   Vue 3 网银端，端口 5179
 └── docs/
     ├── 01-初始化DDL/            28 个脚本，45 张表
-    ├── 02-接口清单.md           五十四章，含报文、清算文件、卡片、运营、转账、代发、操作员权限、登录角色、结售汇、定期存款与授信贷款
+    ├── 02-接口清单.md           五十五章，含报文、清算文件、卡片、运营、转账、代发、操作员权限、登录角色、结售汇、定期存款、授信贷款与待办聚合
     ├── 03-三本账对接.md         平台账 / 通道账 / 银行账怎么对上
-    ├── 03-验收脚本/             clearing-smoke / chargeback-smoke / ops-card-smoke / session-sign-sla-smoke / compliance-key-smoke / aml-delivery-export / dictionary-reversal-report / transfer-approval-smoke / batch-payment-smoke / operator-permission-smoke / freeze-smoke / login-role-smoke / fx-smoke / loan-smoke / time-deposit-smoke / constant-dict-8583-smoke
+    ├── 03-验收脚本/             clearing-smoke / chargeback-smoke / ops-card-smoke / session-sign-sla-smoke / compliance-key-smoke / aml-delivery-export / dictionary-reversal-report / transfer-approval-smoke / batch-payment-smoke / operator-permission-smoke / freeze-smoke / login-role-smoke / fx-smoke / loan-smoke / time-deposit-smoke / todos-smoke / constant-dict-8583-smoke
     └── shots/                   页面截图
 **定期存款**：本金从活期户转到定期，开立时锁定当时利率，到期按锁定利率结息、未到期按活期利率按实际天数算；到期不自动回活期，状态转「已到期」等客户来取，约定了自动转存的利息当期入活期、本金续存并生成新存单。本金与利息分两条流水入账，账户流水上能分清哪笔是本金、哪笔是息。外币户、低于起存额、没有该期限产品、可用不足、重复支取全在入口拦下。`time-deposit-smoke.ps1` 35 项覆盖利率档、开立扣款、利息公式、提前支取、到期支取、自动转存与回拨校验。
 **授信与贷款**：额度一次开立、多次提款，提款占用额度并把资金打进客户活期户，还款释放额度；利息按放款日到还款日的实际天数算（一年 365 天），本金与利息分两条流水留痕。冻结额度、额度过期、可用不足、期限越界、币种不符、重复结清都在入口拦下；有在贷借据时不允许关闭授信。到期未还的借据由定时任务每小时扫一遍转「逾期」，页面上也能手点触发。`loan-smoke.ps1` 36 项覆盖开立、放款入账、额度占用与释放、五类提款异常、冻结拦截、回拨造逾期、本息一次扣清与重复结清拦截。
+**待办中心**：顶栏铃铛一次拉完要动手的事——转账与代发待复核、借据逾期与临期、定期到期待支取、未结差错工单、账户冻结生效中，各自带计数、紧急级别和跳转页面；只读聚合，不改任何业务状态。任一表取数出错只记 0 并打日志，不拖垮整块。`todos-smoke.ps1` 25 项覆盖结构、七类齐全、总数与紧急数的算法、与转账/借据/定期三个业务接口逐一对账、跳转路径合法与连查两次幂等。
 ```
 
 ## 快速开始

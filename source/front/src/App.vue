@@ -1,12 +1,35 @@
 <script setup>
-import { computed, onMounted } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessageBox } from 'element-plus'
-import { Coin, Connection, CreditCard, Document, Key, Lock, Money, Notebook, Postcard, Promotion, RefreshLeft, Right, SetUp, Sort, SwitchButton, TrendCharts, UserFilled, Wallet, Warning } from '@element-plus/icons-vue'
+import { Bell, Coin, Connection, CreditCard, Document, Key, Lock, Money, Notebook, Postcard, Promotion, RefreshLeft, Right, SetUp, Sort, SwitchButton, TrendCharts, UserFilled, Wallet, Warning } from '@element-plus/icons-vue'
 import { auth, clearAuth, loadAuth } from '@/lib/auth'
+import portalApi from '@/api/portal'
 
 const route = useRoute()
 const router = useRouter()
+
+const todo = ref({ total: 0, urgent: 0, items: [] })
+const todoOpen = ref(false)
+
+async function loadTodo() {
+  if (isPublic.value) return
+  try {
+    todo.value = await portalApi.todos()
+  } catch {
+    todo.value = { total: 0, urgent: 0, items: [] }
+  }
+}
+
+function openTodo() {
+  todoOpen.value = true
+  loadTodo()
+}
+
+function gotoTodo(t) {
+  todoOpen.value = false
+  router.push(t.path)
+}
 
 const isPublic = computed(() => route.meta?.public === true)
 const title = computed(() => route.meta?.title || '企业网银')
@@ -40,7 +63,10 @@ const myRole = computed(() => (auth.user?.role || '').toUpperCase())
 const roleLabel = computed(() => ({ ADMIN: '管理员', CHECKER: '复核员', OPERATOR: '制单员', AUDITOR: '审计' }[myRole.value] || ''))
 /** 维护类菜单只给管理员看，其余角色按业务面展示。 */
 const visibleNavs = computed(() => navs.filter(n => !n.adminOnly || myRole.value === 'ADMIN'))
-onMounted(() => loadAuth())
+onMounted(() => {
+  loadAuth()
+  loadTodo()
+})
 
 async function logout() {
   await ElMessageBox.confirm('确认退出登录？', '提示', { type: 'warning' })
@@ -87,6 +113,11 @@ async function logout() {
           <span class="topbar-env">资金作业平台</span>
         </div>
         <div class="topbar-right">
+          <span class="topbar-bell" @click="openTodo">
+            <el-badge :value="todo.total" :hidden="!todo.total" :type="todo.urgent ? 'danger' : 'primary'">
+              <el-icon :size="18"><Bell /></el-icon>
+            </el-badge>
+          </span>
           <div class="topbar-user">
             <div class="avatar"><el-icon><UserFilled /></el-icon></div>
             <span>{{ user.realName || user.username || '未登录' }}</span>
@@ -102,6 +133,24 @@ async function logout() {
       <main class="content">
         <router-view />
       </main>
+
+      <el-drawer v-model="todoOpen" title="待办" size="360px">
+        <div class="todo-sum">
+          共 <b>{{ todo.total }}</b> 项待办，其中需要尽快处理 <b>{{ todo.urgent }}</b> 项
+        </div>
+        <div v-for="t in todo.items" :key="t.key" class="todo-item"
+             :class="{ zero: !t.count }" @click="gotoTodo(t)">
+          <div class="todo-main">
+            <span class="todo-dot" :class="t.level"></span>
+            <span class="todo-title">{{ t.title }}</span>
+          </div>
+          <div class="todo-side">
+            <span class="todo-count">{{ t.count }}</span>
+            <el-icon><Right /></el-icon>
+          </div>
+          <div class="todo-hint">{{ t.hint }}</div>
+        </div>
+      </el-drawer>
     </div>
   </div>
 </template>
