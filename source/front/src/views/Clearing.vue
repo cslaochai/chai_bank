@@ -1,4 +1,4 @@
-﻿<script setup>
+<script setup>
 import { onMounted, reactive, ref, computed } from 'vue'
 import { ElMessage } from 'element-plus'
 import portalApi from '@/api/portal'
@@ -8,7 +8,8 @@ import { money, time } from '@/lib/format'
 const TYPE_LABEL = {
   'pacs.008': '客户汇款',
   'pacs.002': '支付状态',
-  'camt.056': '退汇申请'
+  'camt.056': '退汇申请',
+  'camt.029': '调查结果'
 }
 
 /** 清算状态字典。 */
@@ -18,6 +19,7 @@ const STATUS_LABEL = {
   RJCT: '已拒绝'
 }
 
+const queue = ref([])
 const participants = ref([])
 const messages = ref([])
 const form = reactive({
@@ -133,7 +135,21 @@ async function settle(batchNo) {
   await selectBatch(batchNo)
 }
 
+/** 排队中的报文（清算额度不足）。 */
+async function loadQueue() {
+  queue.value = await portalApi.clearingQueue(50)
+}
+
+/** 手工触发一次排队释放，等价于调度器的一轮。 */
+async function releaseQueue() {
+  const n = await portalApi.releaseQueue()
+  ElMessage.success(`已尝试释放 ${n} 笔排队报文`)
+  await loadQueue()
+  await loadMessages()
+}
+
 onMounted(async () => {
+  await loadQueue()
   await loadParticipants()
   await loadMessages()
   await loadBatches()
@@ -152,6 +168,25 @@ onMounted(async () => {
           ISO 20022 报文清算：日间逐笔 pacs.008，状态回 pacs.002，日终按成员多边轧差只结差额
         </div>
       </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">
+        清算排队（额度不足）
+        <el-button size="small" link type="primary" @click="releaseQueue">立即释放</el-button>
+      </div>
+      <el-table :data="queue" size="small" empty-text="无排队报文">
+        <el-table-column prop="msgId" label="报文号" width="200" />
+        <el-table-column prop="senderNo" label="付款行" width="120" />
+        <el-table-column prop="receiverNo" label="收款行" width="120" />
+        <el-table-column label="金额" width="150" align="right">
+          <template #default="{ row }">{{ money(row.amountMinor, row.currency) }}</template>
+        </el-table-column>
+        <el-table-column prop="status" label="状态" width="110" />
+        <el-table-column label="入队时间" width="170">
+          <template #default="{ row }">{{ time(row.createdAt) }}</template>
+        </el-table-column>
+      </el-table>
     </div>
 
     <div class="card">

@@ -46,5 +46,16 @@ export default {
   nettingBatches: limit => request.get('/bank/netting/batches', { params: { limit } }),
   nettingItems: batchNo => request.get(`/bank/netting/batches/${batchNo}/items`),
   runNetting: params => request.post('/bank/netting/run', null, { params }),
-  settleNetting: batchNo => request.post(`/bank/netting/batches/${batchNo}/settle`)
+  settleNetting: batchNo => request.post(`/bank/netting/batches/${batchNo}/settle`),
+  /** 卡组织拒付。 */
+  chargebacks: params => request.get('/bank/cards/chargebacks', { params }),
+  raiseChargeback: body => request.post('/bank/cards/chargebacks', body),
+  acceptChargeback: no => request.post(`/bank/cards/chargebacks/${no}/accept`),
+  rejectChargeback: (no, reason) =>
+    request.post(`/bank/cards/chargebacks/${no}/reject`, null, { params: { reason } }),
+  arbitrateChargeback: (no, issuerWin) =>
+    request.post(`/bank/cards/chargebacks/${no}/arbitrate`, null, { params: { issuerWin } }),
+  /** 清算排队。 */
+  clearingQueue: limit => request.get('/bank/clearing/queue', { params: { limit } }),
+  releaseQueue: () => request.post('/bank/clearing/queue/release')
 }

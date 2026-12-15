@@ -55,15 +55,19 @@ $payee1 = Bal "6217000000000003"
 Check "付款账户扣账" (($payer0 - $payer1) -eq 123456) "$payer0 -> $payer1"
 Check "收款账户入账" (($payee1 - $payee0) -eq 123456) "$payee0 -> $payee1"
 
-Write-Host "== 余额不足回 AM04 =="
+Write-Host "== 额度不足进排队 =="
 $poor = @{
   senderNo = "PAY_CP01"; receiverNo = "CHAI_CN"; amountMinor = 900000000000000; currency = "CNY"
   debtorName = "超额"; debtorAccount = "6222000000000001"; creditorName = "收款人"; creditorAccount = "6217000000000003"
 } | ConvertTo-Json
 $am = (Invoke-RestMethod "$Base/api/bank/clearing/messages" -Method Post -ContentType "application/json" -Body $poor).data
-Check "拒绝码 AM04" ($am.message.status -eq "RJCT" -and $am.message.rejectCode -eq "AM04") $am.message.rejectReason
-Check "回执同码 AM04" ($am.ack.rejectCode -eq "AM04") $am.ack.rejectCode
+Check "报文挂起 PDNG" ($am.message.status -eq "PDNG") $am.message.rejectReason
+Check "回执 PDNG" ($am.ack.status -eq "PDNG") $am.ack.status
 Check "余额未动" ((Bal "6217000000000001") -eq $payer1) "PAY_CP01"
+$queued = (Invoke-RestMethod "$Base/api/bank/clearing/queue?limit=50").data
+Check "进入清算队列" (@($queued | Where-Object { $_.msgId -eq $am.message.msgId -and $_.status -eq "QUEUED" }).Count -eq 1) "queue"
+$x = (Invoke-RestMethod "$Base/api/bank/clearing/queue/release" -Method Post).data
+Check "额度仍不足未放行" ((Invoke-RestMethod "$Base/api/bank/clearing/messages/$($am.message.msgId)").data.status -eq "PDNG") "release=$x"
 
 Write-Host "== 拒绝路径（收款账号 999 结尾）=="
 $bad1 = @{
@@ -80,8 +84,17 @@ $after = (Invoke-RestMethod "$Base/api/bank/clearing/messages/$($send.message.ms
 Check "原报文转 RJCT" ($after.status -eq "RJCT") $after.rejectReason
 Check "退汇回到付款账户" ((Bal "6217000000000001") -eq $payer0) "PAY_CP01 复原"
 Check "退汇扣回收款账户" ((Bal "6217000000000003") -eq $payee0) "CHAI_CN 复原"
+$rel = (Invoke-RestMethod "$Base/api/bank/clearing/messages/$($ret.msgId)/related").data
+Check "回调查结果 camt.029" (@($rel | Where-Object { $_.msgType -eq "camt.029" -and $_.status -eq "ACSC" }).Count -eq 1) "related"
 
 Write-Host "== 多边净额轧差 =="
+# 轧差只认当日 ACSC 报文：先补一笔不被退汇的汇款，作为轧差标的
+$keep = @{
+  senderNo = "PAY_CP01"; receiverNo = "CHAI_CN"; amountMinor = 50000; currency = "CNY"
+  debtorName = "轧差测试"; debtorAccount = "6222000000000001"; creditorName = "ChaiBank 境内法人"; creditorAccount = "6217000000000003"
+} | ConvertTo-Json
+$keepVo = (Invoke-RestMethod "$Base/api/bank/clearing/messages" -Method Post -ContentType "application/json" -Body $keep).data
+Check "轧差标的 ACSC" ($keepVo.message.status -eq "ACSC") $keepVo.message.msgId
 $run = (Invoke-RestMethod "$Base/api/bank/netting/run?currency=CNY" -Method Post).data
 Check "轧差平衡" ($run.balanced -eq $true -and $run.netSum -eq 0) "netSum=$($run.netSum)"
 Check "有成员净额" ($run.items.Count -ge 2) "$($run.items.Count) 家"

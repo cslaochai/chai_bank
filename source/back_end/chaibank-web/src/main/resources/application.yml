@@ -28,10 +28,13 @@ management:
   endpoints:
     web:
       exposure:
-        include: health,info
+        include: health,info,prometheus
   endpoint:
     health:
       show-details: never
+  metrics:
+    tags:
+      application: chaibank-server
 
 logging:
   level:
@@ -58,3 +61,5 @@ chaibank:
   clearing:
     mac-key: ${CHAIBANK_CLEARING_MAC_KEY:0123456789ABCDEF0123456789ABCDEF}
     system: CIPS
+    # 排队释放调度间隔（毫秒）
+    queue-tick-ms: 5000

@@ -2,7 +2,7 @@
 import { computed, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessageBox } from 'element-plus'
-import { Coin, Connection, CreditCard, Document, Key, Money, Notebook, Promotion, SwitchButton, TrendCharts, UserFilled } from '@element-plus/icons-vue'
+import { Coin, Connection, CreditCard, Document, Key, Money, Notebook, Promotion, RefreshLeft, SwitchButton, TrendCharts, UserFilled } from '@element-plus/icons-vue'
 import { auth, clearAuth, loadAuth } from '@/lib/auth'
 
 const route = useRoute()
@@ -22,6 +22,7 @@ const navs = [
   { path: '/authorizations', label: '卡授权监控', icon: CreditCard },
   { path: '/network', label: '网络与清算', icon: Connection },
   { path: '/clearing', label: '跨境清算', icon: Promotion },
+  { path: '/chargebacks', label: '拒付处理', icon: RefreshLeft },
   { path: '/partner-keys', label: '接口密钥', icon: Key }
 ]
 

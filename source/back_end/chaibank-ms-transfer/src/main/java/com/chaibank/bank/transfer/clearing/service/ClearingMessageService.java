@@ -4,9 +4,12 @@ import com.chaibank.common.BizException;
 import com.chaibank.common.IdGen;
 import com.chaibank.transfer.clearing.dto.ClearingMessageDTO;
 import com.chaibank.transfer.clearing.entity.BankClearingMessage;
+import com.chaibank.transfer.clearing.entity.BankClearingQueue;
 import com.chaibank.transfer.clearing.entity.BankParticipant;
 import com.chaibank.transfer.clearing.repository.BankClearingMessageRepository;
+import com.chaibank.transfer.clearing.repository.BankClearingQueueRepository;
 import com.chaibank.transfer.clearing.repository.BankParticipantRepository;
+import com.chaibank.transfer.clearing.service.ClearingSettlementService.DebitOutcome;
 import com.chaibank.transfer.clearing.vo.ClearingSendVO;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -44,6 +47,7 @@ public class ClearingMessageService {
 
     private final BankParticipantRepository participants;
     private final BankClearingMessageRepository messages;
+    private final BankClearingQueueRepository queue;
     private final ClearingSettlementService settlement;
 
     /** 报文鉴别码密钥，演示明文，生产放 HSM。 */
@@ -53,6 +57,10 @@ public class ClearingMessageService {
     /** 清算系统标识：境内 CIPS、境外 SWIFT。 */
     @Value("${chaibank.clearing.system:CIPS}")
     private String clearingSystem;
+
+    /** 排队最长挂起时长（分钟），超时自动撤销，避免报文永久滞留。 */
+    @Value("${chaibank.clearing.queue-expire-minutes:120}")
+    private long queueExpireMinutes;
 
     /** 成员机构清单。 */
     public List<BankParticipant> participants() {
@@ -72,6 +80,81 @@ public class ClearingMessageService {
     /** 某报文派生的回执与退汇报文。 */
     public List<BankClearingMessage> related(String msgId) {
         return messages.listByRef(msgId);
+    }
+
+    /** 排队中的报文与历史记录。 */
+    public List<BankClearingQueue> queueList(int limit) {
+        return queue.listRecent(limit);
+    }
+
+    /** 入队：额度不够时挂起，等有资金进来再放行。 */
+    private void enqueue(BankClearingMessage msg, String senderNo, String receiverNo) {
+        BankClearingQueue q = new BankClearingQueue();
+        q.setMsgId(msg.getMsgId());
+        q.setSenderNo(senderNo);
+        q.setReceiverNo(receiverNo);
+        q.setAmountMinor(msg.getAmountMinor());
+        q.setCurrency(msg.getCurrency());
+        q.setStatus("QUEUED");
+        q.setReason("余额与日间透支额度均不足");
+        q.setCreatedAt(LocalDateTime.now());
+        queue.save(q);
+        log.info("报文排队 {} 金额 {}", msg.getMsgId(), msg.getAmountMinor());
+    }
+
+    /**
+     * 释放排队报文：逐笔重试扣账，扣得动就入账并补一条 ACSC 回执。
+     *
+     * @return 本次放行的笔数
+     */
+    @Transactional
+    public int releaseQueued() {
+        List<BankClearingQueue> pending = queue.listQueued(50);
+        int released = 0;
+        for (BankClearingQueue q : pending) {
+            BankClearingMessage msg = messages.findByMsgId(q.getMsgId()).orElse(null);
+            BankParticipant sender = participants.findByNo(q.getSenderNo()).orElse(null);
+            BankParticipant receiver = participants.findByNo(q.getReceiverNo()).orElse(null);
+            if (msg == null || sender == null || receiver == null) {
+                q.setStatus("DROPPED");
+                q.setReleasedAt(LocalDateTime.now());
+                queue.updateById(q);
+                continue;
+            }
+            DebitOutcome outcome = settlement.debitPayer(sender, q.getAmountMinor(), q.getCurrency(),
+                    q.getMsgId(), msg.getCreditorName(), msg.getCreditorAccount());
+            if (outcome == DebitOutcome.INSUFFICIENT) {
+                // 挂满超时时间仍放不出，按排队超时撤销，回 RJCT 避免报文永久挂着
+                if (q.getCreatedAt() != null
+                        && q.getCreatedAt().plusMinutes(queueExpireMinutes).isBefore(LocalDateTime.now())) {
+                    msg.setStatus("RJCT");
+                    msg.setRejectCode("AM04");
+                    msg.setRejectReason("排队超时撤销");
+                    msg.setUpdatedAt(LocalDateTime.now());
+                    messages.updateById(msg);
+                    messages.save(buildAck(msg, "RJCT", "AM04", "排队超时撤销"));
+                    q.setStatus("EXPIRED");
+                    q.setReason("排队超时撤销");
+                    q.setReleasedAt(LocalDateTime.now());
+                    queue.updateById(q);
+                    log.info("排队报文超时撤销 {}", q.getMsgId());
+                }
+                continue;
+            }
+            settlement.creditPayee(receiver, q.getAmountMinor(), q.getCurrency(), q.getMsgId(),
+                    msg.getDebtorName(), msg.getDebtorAccount());
+            msg.setStatus("ACSC");
+            msg.setRejectReason(outcome == DebitOutcome.OVERDRAFT ? "日间透支" : null);
+            msg.setUpdatedAt(LocalDateTime.now());
+            messages.updateById(msg);
+            messages.save(buildAck(msg, "ACSC", null, null));
+            q.setStatus("RELEASED");
+            q.setReleasedAt(LocalDateTime.now());
+            queue.updateById(q);
+            released++;
+            log.info("排队报文放行 {} 金额 {}", q.getMsgId(), q.getAmountMinor());
+        }
+        return released;
     }
 
     /**
@@ -128,32 +211,38 @@ public class ClearingMessageService {
         msg.setUpdatedAt(LocalDateTime.now());
 
         // 清算机构受理：收款账号以 999 结尾视为账户不存在，直接拒绝；
-        // 付款成员在本行有清算账户时先扣账，扣不动就是流动性不足，按 AM04 拒绝。
+        // 付款成员先扣账，扣不动再用日间透支额度，额度也不够就排队等资金进来。
         boolean reject = dto.creditorAccount() != null && dto.creditorAccount().endsWith("999");
         String rejectCode = reject ? "AC04" : null;
         String rejectReason = reject ? "收款账户不存在或已销户" : null;
-        boolean debited = false;
+        boolean queued = false;
+        DebitOutcome outcome = DebitOutcome.NO_ACCOUNT;
         if (!reject) {
-            debited = settlement.debitPayer(sender, dto.amountMinor(), currency, msgId,
+            outcome = settlement.debitPayer(sender, dto.amountMinor(), currency, msgId,
                     dto.creditorName(), dto.creditorAccount());
-            if (!debited) {
-                reject = true;
-                rejectCode = "AM04";
-                rejectReason = "付款账户余额不足";
-            }
+            queued = outcome == DebitOutcome.INSUFFICIENT;
         }
         if (reject) {
             msg.setStatus("RJCT");
             msg.setRejectCode(rejectCode);
             msg.setRejectReason(rejectReason);
+        } else if (queued) {
+            msg.setStatus("PDNG");
+            msg.setRejectReason("排队等待清算额度");
         } else {
             msg.setStatus("ACSC");
             settlement.creditPayee(receiver, dto.amountMinor(), currency, msgId,
                     dto.debtorName(), dto.debtorAccount());
+            if (outcome == DebitOutcome.OVERDRAFT) {
+                msg.setRejectReason("日间透支");
+            }
         }
         messages.save(msg);
+        if (queued) {
+            enqueue(msg, sender.getParticipantNo(), receiver.getParticipantNo());
+        }
 
-        BankClearingMessage ack = buildAck(msg, reject ? "RJCT" : "ACSC",
+        BankClearingMessage ack = buildAck(msg, reject ? "RJCT" : queued ? "PDNG" : "ACSC",
                 rejectCode, rejectReason);
         messages.save(ack);
 
@@ -208,6 +297,9 @@ public class ClearingMessageService {
         cxl.setCreatedAt(LocalDateTime.now());
         cxl.setUpdatedAt(LocalDateTime.now());
         messages.save(cxl);
+
+        // 退汇申请处理回执：camt.029 告知发起方「已按请求撤销」
+        messages.save(buildResolution(cxl, origin));
 
         origin.setStatus("RJCT");
         origin.setRejectCode(code);
@@ -322,6 +414,52 @@ public class ClearingMessageService {
         ack.setCreatedAt(LocalDateTime.now());
         ack.setUpdatedAt(LocalDateTime.now());
         return ack;
+    }
+
+    /** 组装 camt.029 退汇处理回执：告知发起行「已按请求撤销」。 */
+    private BankClearingMessage buildResolution(BankClearingMessage cxl, BankClearingMessage origin) {
+        String msgId = IdGen.next("RSL");
+        String xml = """
+                <?xml version="1.0" encoding="UTF-8"?>
+                <Document xmlns="urn:iso:std:iso:20022:tech:xsd:camt.029.001.09">
+                  <RsltnOfInvstgtn>
+                    <Assgnmt>
+                      <Id>%s</Id>
+                      <CreDtTm>%s</CreDtTm>
+                      <Assgnr><Agt><FinInstnId><BICFI>%s</BICFI></FinInstnId></Agt></Assgnr>
+                      <Assgne><Agt><FinInstnId><BICFI>%s</BICFI></FinInstnId></Agt></Assgne>
+                    </Assgnmt>
+                    <Sts>ACSC</Sts>
+                    <CxlDtls>
+                      <TxInfAndSts>
+                        <OrgnlGrpInf><OrgnlMsgId>%s</OrgnlMsgId><OrgnlMsgNmId>camt.056.001.08</OrgnlMsgNmId></OrgnlGrpInf>
+                        <OrgnlInstrId>%s</OrgnlInstrId>
+                        <TxSts>ACSC</TxSts>
+                      </TxInfAndSts>
+                    </CxlDtls>
+                  </RsltnOfInvstgtn>
+                </Document>
+                """.formatted(msgId, CRE_DT.format(LocalDateTime.now()), cxl.getSenderBic(),
+                cxl.getReceiverBic(), cxl.getMsgId(), origin.getBizMsgId());
+
+        BankClearingMessage res = new BankClearingMessage();
+        res.setMsgId(msgId);
+        res.setBizMsgId(origin.getBizMsgId());
+        res.setMsgType("camt.029");
+        res.setSenderNo(cxl.getSenderNo());
+        res.setSenderBic(cxl.getSenderBic());
+        res.setReceiverNo(cxl.getReceiverNo());
+        res.setReceiverBic(cxl.getReceiverBic());
+        res.setAmountMinor(origin.getAmountMinor());
+        res.setCurrency(origin.getCurrency());
+        res.setValueDate(origin.getValueDate());
+        res.setStatus("ACSC");
+        res.setRefMsgId(cxl.getMsgId());
+        res.setPayload(xml);
+        res.setMac(mac(xml));
+        res.setCreatedAt(LocalDateTime.now());
+        res.setUpdatedAt(LocalDateTime.now());
+        return res;
     }
 
     /** 组装 camt.056 退汇申请。 */

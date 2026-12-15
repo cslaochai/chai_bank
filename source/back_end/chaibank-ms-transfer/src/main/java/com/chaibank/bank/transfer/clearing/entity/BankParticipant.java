@@ -44,6 +44,9 @@ public class BankParticipant {
     /** 1 直接参与者 / 0 间接参与者。 */
     private Integer directFlag;
 
+    /** 日间透支额度（分）：可用余额扣成负数时不超此额度，超出即排队。 */
+    private Long overdraftLimitMinor;
+
     /** ACTIVE / SUSPENDED。 */
     private String status;
 

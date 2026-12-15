@@ -11,6 +11,7 @@ const routes = [
   { path: '/ledger', component: () => import('@/views/Ledger.vue'), meta: { title: '记账分录' } },
   { path: '/authorizations', component: () => import('@/views/Authorizations.vue'), meta: { title: '卡授权监控' } },
   { path: '/network', component: () => import('@/views/Network.vue'), meta: { title: '网络与清算' } },
+    { path: '/chargebacks', component: () => import('@/views/Chargebacks.vue'), meta: { title: '拒付处理' } },
   { path: '/clearing', component: () => import('@/views/Clearing.vue'), meta: { title: '跨境清算' } },
   { path: '/partner-keys', component: () => import('@/views/PartnerKeys.vue'), meta: { title: '接口密钥' } },
   { path: '/:pathMatch(.*)*', redirect: '/dashboard' }

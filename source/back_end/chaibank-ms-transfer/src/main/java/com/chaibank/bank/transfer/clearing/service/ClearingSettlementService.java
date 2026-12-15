@@ -5,6 +5,7 @@ import com.chaibank.account.entity.BankTxn;
 import com.chaibank.account.mapper.BankAccountMapper;
 import com.chaibank.account.repository.BankAccountRepository;
 import com.chaibank.account.repository.BankTxnRepository;
+import com.chaibank.common.BizException;
 import com.chaibank.common.Enums;
 import com.chaibank.common.IdGen;
 import com.chaibank.transfer.clearing.entity.BankParticipant;
@@ -46,7 +47,7 @@ public class ClearingSettlementService {
     private final BankTxnRepository txns;
 
     /**
-     * 付款腿：付款成员在本行有清算账户时扣账。
+     * 付款腿：付款成员在本行有清算账户时扣账，可用余额不够时动用日间透支额度。
      *
      * @param payer         付款成员
      * @param amountMinor   金额（分）
@@ -54,28 +55,37 @@ public class ClearingSettlementService {
      * @param refNo         报文号
      * @param payeeName     收款人
      * @param payeeAccount  收款账号
-     * @return true 记账成功或无需记账；false 余额不足
+     * @return 扣账结果：PAID 余额扣、OVERDRAFT 透支扣、INSUFFICIENT 额度不足需排队、NO_ACCOUNT 无需记本行账
      */
     @Transactional
-    public boolean debitPayer(BankParticipant payer, long amountMinor, String currency, String refNo,
-                              String payeeName, String payeeAccount) {
+    public DebitOutcome debitPayer(BankParticipant payer, long amountMinor, String currency, String refNo,
+                                   String payeeName, String payeeAccount) {
         Optional<BankAccount> target = local(payer);
         if (target.isEmpty()) {
             log.info("清算付款腿跳过：{} 在本行无清算账户，头寸挂清算机构", payer.getParticipantNo());
-            return true;
+            return DebitOutcome.NO_ACCOUNT;
         }
         BankAccount account = target.get();
         if (txns.existsByRef(account.getAccountNo(), BIZ_SEND, refNo)) {
-            return true;
+            return DebitOutcome.PAID;
         }
-        if (accountMapper.debitIfEnough(account.getAccountNo(), amountMinor) == 0) {
-            log.info("清算付款腿余额不足：{} 需 {} 分", account.getAccountNo(), amountMinor);
-            return false;
+        if (accountMapper.debitIfEnough(account.getAccountNo(), amountMinor) > 0) {
+            after(account, amountMinor, Enums.Direction.DEBIT, currency, BIZ_SEND,
+                    payeeName, payeeAccount, refNo, "跨境汇款付" + payer.getParticipantNo());
+            return DebitOutcome.PAID;
         }
-        BankAccount after = accounts.findByAccountNo(account.getAccountNo()).orElseThrow();
-        write(account.getAccountNo(), Enums.Direction.DEBIT, amountMinor, after.getBalanceMinor(),
-                currency, BIZ_SEND, payeeName, payeeAccount, refNo, "跨境汇款付" + payer.getParticipantNo());
-        return true;
+        long limit = payer.getOverdraftLimitMinor() == null ? 0L : payer.getOverdraftLimitMinor();
+        long available = account.getAvailableMinor() == null ? 0L : account.getAvailableMinor();
+        if (amountMinor <= available + limit) {
+            accountMapper.addBalance(account.getAccountNo(), -amountMinor);
+            after(account, amountMinor, Enums.Direction.DEBIT, currency, BIZ_SEND,
+                    payeeName, payeeAccount, refNo, "跨境汇款付" + payer.getParticipantNo() + "（日间透支）");
+            log.info("清算付款腿动用透支：{} 可用 {} 额度 {} 金额 {}", account.getAccountNo(), available, limit, amountMinor);
+            return DebitOutcome.OVERDRAFT;
+        }
+        log.info("清算付款腿额度不足转排队：{} 可用 {} 额度 {} 金额 {}",
+                account.getAccountNo(), available, limit, amountMinor);
+        return DebitOutcome.INSUFFICIENT;
     }
 
     /**
@@ -101,9 +111,8 @@ public class ClearingSettlementService {
             return;
         }
         accountMapper.addBalance(account.getAccountNo(), amountMinor);
-        BankAccount after = accounts.findByAccountNo(account.getAccountNo()).orElseThrow();
-        write(account.getAccountNo(), Enums.Direction.CREDIT, amountMinor, after.getBalanceMinor(),
-                currency, BIZ_RECEIVE, payerName, payerAccount, refNo, "跨境汇款收" + payee.getParticipantNo());
+        after(account, amountMinor, Enums.Direction.CREDIT, currency, BIZ_RECEIVE,
+                payerName, payerAccount, refNo, "跨境汇款收" + payee.getParticipantNo());
     }
 
     /**
@@ -115,6 +124,25 @@ public class ClearingSettlementService {
      */
     @Transactional
     public int settleNetting(BankNettingBatch batch, List<BankNettingItem> items) {
+        // 一阶段：先校验所有净付成员头寸充足，任何一家不够整批不结算（轧差不做透支）
+        for (BankNettingItem item : items) {
+            long net = item.getNetMinor() == null ? 0L : item.getNetMinor();
+            if (net >= 0 || item.getSettleAccountNo() == null || item.getSettleAccountNo().isBlank()) {
+                continue;
+            }
+            BankAccount acc = accounts.findByAccountNo(item.getSettleAccountNo()).orElse(null);
+            if (acc == null) {
+                continue;
+            }
+            if (txns.existsByRef(acc.getAccountNo(), BIZ_NET, batch.getBatchNo())) {
+                continue;
+            }
+            long available = acc.getAvailableMinor() == null ? 0L : acc.getAvailableMinor();
+            if (available < Math.abs(net)) {
+                throw new BizException("成员 " + item.getParticipantNo() + " 清算账户头寸不足，批次不能结算：需 "
+                        + Math.abs(net) + " 分，可用 " + available + " 分");
+            }
+        }
         int moved = 0;
         for (BankNettingItem item : items) {
             long net = item.getNetMinor() == null ? 0L : item.getNetMinor();
@@ -185,12 +213,32 @@ public class ClearingSettlementService {
         }
     }
 
+    /** 清算付款腿结果。 */
+    public enum DebitOutcome {
+        /** 余额足够，正常扣账。 */
+        PAID,
+        /** 动用日间透支额度扣账。 */
+        OVERDRAFT,
+        /** 余额与额度都不够，报文需排队。 */
+        INSUFFICIENT,
+        /** 成员在本行没有清算账户，不记本行账。 */
+        NO_ACCOUNT
+    }
+
     /** 成员在本行的清算账户，没有则视为外部同业。 */
     private Optional<BankAccount> local(BankParticipant p) {
         if (p.getSettleAccountNo() == null || p.getSettleAccountNo().isBlank()) {
             return Optional.empty();
         }
         return accounts.findByAccountNo(p.getSettleAccountNo());
+    }
+
+    /** 动账后补一行流水，余额取最新账面。 */
+    private void after(BankAccount account, long amountMinor, Enums.Direction dir, String currency,
+                       String bizType, String cpName, String cpAccount, String refNo, String remark) {
+        BankAccount latest = accounts.findByAccountNo(account.getAccountNo()).orElseThrow();
+        write(account.getAccountNo(), dir, amountMinor, latest.getBalanceMinor(),
+                currency, bizType, cpName, cpAccount, refNo, remark);
     }
 
     private void write(String accountNo, Enums.Direction direction, long amountMinor, long balanceAfter,

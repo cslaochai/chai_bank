@@ -63,7 +63,15 @@ chai_bank 是一套银行端模拟系统，独立部署（端口 8096，独立�
 
 **清结算落账**：报文清算成功即动账，付款成员在本行有清算账户就扣账（`CLEARING_SEND`）、收款成员有账户就入账（`CLEARING_RECEIVE`），轧差结算按净额划拨（`CLEARING_NET`），退汇原路冲回（`CLEARING_RETURN`）；扣不动按 `AM04 余额不足` 拒绝报文。流水落库后由记账域自动补分录，试算平衡始终闭合。对端是境外同业（本行没有它的账户）时不记本行账，头寸挂清算机构，只在报文层留痕。
 
+**日间流动性与排队**：扣账分三态——余额够直接付（`PAID`）、余额不够但在「余额 + 日间透支额度」内走透支（`OVERDRAFT`，账户余额可为负）、都不够则报文挂 `PDNG` 进 `bank_clearing_queue` 排队；调度器每 5 秒重试扣账，放得出就转 `ACSC` 并补回执，挂满 120 分钟仍放不出按排队超时撤销回 `RJCT`。透支额度配在清算成员上，境内法人与 ChaiPay 各一份。
+
+**调查与回执（camt.029）**：发起 `camt.056` 退汇后自动回一条 `camt.029` 调查结果，`OrgnlMsgId` 指回退汇报文；按 `bizMsgId` 能拉出 `pacs.008 → camt.056 → camt.029` 整条链。
+
+**卡组织拒付**：发卡行按原授权发起拒付（原因码 13.1/13.2/13.3/13.6/13.7/12.6），收单行接受即资金退回发卡行清算资金池（`CARD_CHARGEBACK`），申驳则阶段转 `REPRESENTMENT` 不动账，仲裁胜诉才动账、败诉关闭；拒付报文按 8583 域拼 JSON 落库并带 MAC，答复期限发起日 + 7 天。
+
 **签名与密钥**：银行响应统一用 ECDSA P-256 私钥签名，公钥通过 `/api/bank/signing-key` 公布，ChaiPay 侧反向验签；机机接口带 `X-Partner-Id` 走合作方密钥验签。
+
+**监控**：`/actuator/health` 探活、`/actuator/prometheus` 出指标，带 `application=chaibank-server` 标签，可直接接 Prometheus + Grafana 看 JVM、HTTP 与业务积压。
 
 ## 技术栈
 

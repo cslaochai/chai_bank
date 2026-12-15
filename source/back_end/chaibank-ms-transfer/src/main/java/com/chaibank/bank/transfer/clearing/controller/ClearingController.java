@@ -3,6 +3,7 @@ package com.chaibank.transfer.clearing.controller;
 import com.chaibank.common.ApiResult;
 import com.chaibank.transfer.clearing.dto.ClearingMessageDTO;
 import com.chaibank.transfer.clearing.entity.BankClearingMessage;
+import com.chaibank.transfer.clearing.entity.BankClearingQueue;
 import com.chaibank.transfer.clearing.entity.BankParticipant;
 import com.chaibank.transfer.clearing.service.ClearingMessageService;
 import com.chaibank.transfer.clearing.vo.ClearingSendVO;
@@ -60,5 +61,17 @@ public class ClearingController {
     public ApiResult<BankClearingMessage> requestReturn(@PathVariable String msgId,
                                                         @RequestParam(required = false) String reasonCode) {
         return ApiResult.ok(clearing.requestReturn(msgId, reasonCode));
+    }
+
+    /** 排队中的报文与历史。 */
+    @GetMapping("/queue")
+    public ApiResult<List<BankClearingQueue>> queue(@RequestParam(defaultValue = "50") int limit) {
+        return ApiResult.ok(clearing.queueList(limit));
+    }
+
+    /** 手动触发一次排队释放，调度每 5 秒也会自动跑。 */
+    @PostMapping("/queue/release")
+    public ApiResult<Integer> releaseQueue() {
+        return ApiResult.ok(clearing.releaseQueued());
     }
 }
