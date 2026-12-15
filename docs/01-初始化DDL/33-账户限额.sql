@@ -3,8 +3,5 @@ ALTER TABLE bank_account
     ADD COLUMN single_limit_minor BIGINT NULL COMMENT '单笔限额（分），NULL 不限' AFTER available_minor,
     ADD COLUMN daily_limit_minor BIGINT NULL COMMENT '日累计限额（分），NULL 不限' AFTER single_limit_minor;
 
--- 备付金主账户先给一组演示值：单笔 500 万、日累计 5000 万
-UPDATE bank_account
-SET single_limit_minor = 500000000,
-    daily_limit_minor  = 5000000000
-WHERE account_no = '6217000000000001';
+-- 种子账户一律不限：备付金主账户每天动账量大，写死限额会挡住正常出款与批量，
+-- 演示限额请在账户页按需临时设置，用完清空。
