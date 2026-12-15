@@ -55,6 +55,13 @@ public class PortalController {
     private final com.chaibank.statement.service.ReconFileService reconFiles;
     private final com.chaibank.account.service.LedgerService ledger;
     private final com.chaibank.account.service.AccountLimitService limits;
+    private final com.chaibank.account.service.AccountBalanceService balances;
+
+    /** 余额构成：可用、冻结、止付与今日额度。 */
+    @GetMapping("/accounts/{accountNo}/balance-composition")
+    public ApiResult<Map<String, Object>> balanceComposition(@PathVariable String accountNo) {
+        return ApiResult.ok(balances.composition(accountNo));
+    }
 
     /** 账户限额与今日剩余额度。 */
     @GetMapping("/accounts/{accountNo}/limits")

@@ -59,6 +59,8 @@ public class BankApiController {
     private final com.chaibank.account.service.LedgerService ledger;
     private final TxnCsvService txnCsvs;
     private final AccountLimitService accountLimits;
+    private final com.chaibank.account.service.AccountBalanceService accountBalances;
+    private final com.chaibank.account.service.AccountReconService accountRecons;
 
     /** 分录列表。 */
     @GetMapping("/ledger/entries")
@@ -157,6 +159,34 @@ public class BankApiController {
         m.put("todayDebitMinor", accountLimits.dailyDebitMinor(accountNo));
         m.put("dailyRemainingMinor", accountLimits.dailyRemaining(accountNo));
         return ApiResult.ok(m);
+    }
+
+    /** 余额构成：可用、部分冻结、全额冻结与止付，附在冻明细与今日额度。 */
+    @GetMapping("/accounts/{accountNo}/balance-composition")
+    public ApiResult<java.util.Map<String, Object>> balanceComposition(@PathVariable String accountNo) {
+        return ApiResult.ok(accountBalances.composition(accountNo));
+    }
+
+    /** 账户对账：期初 + 期间净额 与 账面期末、流水余额链、分录覆盖三方对拍。 */
+    @GetMapping("/accounts/{accountNo}/reconciliation")
+    public ApiResult<java.util.Map<String, Object>> reconciliation(@PathVariable String accountNo,
+                                                                  @RequestParam(required = false)
+                                                                  @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+                                                                  @RequestParam(required = false)
+                                                                  @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
+        LocalDate end = to == null ? LocalDate.now() : to;
+        LocalDate start = from == null ? end.withDayOfMonth(1) : from;
+        return ApiResult.ok(accountRecons.reconcile(accountNo, start, end));
+    }
+
+    /** 全行账户对账概览，只回不一致的账户。 */
+    @GetMapping("/reconciliations/overview")
+    public ApiResult<java.util.Map<String, Object>> reconOverview(
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
+        LocalDate end = to == null ? LocalDate.now() : to;
+        LocalDate start = from == null ? end.withDayOfMonth(1) : from;
+        return ApiResult.ok(accountRecons.overview(start, end));
     }
 
     /** 近 N 日日终余额走势，账户页折线图用。 */
