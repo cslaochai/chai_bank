@@ -179,9 +179,9 @@ chai_bank/
 │   └── front/                   Vue 3 网银端，端口 5179
 └── docs/
     ├── 01-初始化DDL/            32 个脚本，48 张表
-    ├── 02-接口清单.md           六十六章，含报文、清算文件、卡片、运营、转账、代发、操作员权限、登录角色、结售汇、定期存款、授信贷款、待办聚合、客户主档、对客开户、活期计息、业务回单、金额大写、对账单打印、还款计划与存款类凭证
+    ├── 02-接口清单.md           六十七章，含报文、清算文件、卡片、运营、转账、代发、操作员权限、登录角色、结售汇、定期存款、授信贷款、待办聚合、客户主档、对客开户、活期计息、业务回单、金额大写、对账单打印、还款计划、存款类凭证与账户明细查询导出
     ├── 03-三本账对接.md         平台账 / 通道账 / 银行账怎么对上
-    ├── 03-验收脚本/             clearing-smoke / chargeback-smoke / ops-card-smoke / session-sign-sla-smoke / compliance-key-smoke / aml-delivery-export / dictionary-reversal-report / transfer-approval-smoke / batch-payment-smoke / operator-permission-smoke / freeze-smoke / login-role-smoke / fx-smoke / loan-smoke / time-deposit-smoke / todos-smoke / constant-dict-8583-smoke / customer-smoke / account-open-smoke / interest-smoke / receipt-smoke / statement-print-smoke / loan-schedule-smoke / certificate-smoke
+    ├── 03-验收脚本/             clearing-smoke / chargeback-smoke / ops-card-smoke / session-sign-sla-smoke / compliance-key-smoke / aml-delivery-export / dictionary-reversal-report / transfer-approval-smoke / batch-payment-smoke / operator-permission-smoke / freeze-smoke / login-role-smoke / fx-smoke / loan-smoke / time-deposit-smoke / todos-smoke / constant-dict-8583-smoke / customer-smoke / account-open-smoke / interest-smoke / receipt-smoke / statement-print-smoke / loan-schedule-smoke / certificate-smoke / txn-query-smoke
     └── shots/                   页面截图
 **定期存款**：本金从活期户转到定期，开立时锁定当时利率，到期按锁定利率结息、未到期按活期利率按实际天数算；到期不自动回活期，状态转「已到期」等客户来取，约定了自动转存的利息当期入活期、本金续存并生成新存单。本金与利息分两条流水入账，账户流水上能分清哪笔是本金、哪笔是息。外币户、低于起存额、没有该期限产品、可用不足、重复支取全在入口拦下。`time-deposit-smoke.ps1` 35 项覆盖利率档、开立扣款、利息公式、提前支取、到期支取、自动转存与回拨校验。
 **授信与贷款**：额度一次开立、多次提款，提款占用额度并把资金打进客户活期户，还款释放额度；利息按放款日到还款日的实际天数算（一年 365 天），本金与利息分两条流水留痕。冻结额度、额度过期、可用不足、期限越界、币种不符、重复结清都在入口拦下；有在贷借据时不允许关闭授信。到期未还的借据由定时任务每小时扫一遍转「逾期」，页面上也能手点触发。`loan-smoke.ps1` 36 项覆盖开立、放款入账、额度占用与释放、五类提款异常、冻结拦截、回拨造逾期、本息一次扣清与重复结清拦截。
@@ -271,3 +271,5 @@ pwsh -NoProfile -File docs\03-验收脚本\clearing-smoke.ps1
 **还款计划**：授信与贷款页的借据行点「还款计划」，抽屉按借据本金、年化、期数摊出每期应还本金利息，可切换等额本息、等额本金、按月付息到期还本三种方式试算。期数与还款方式落在 `bank_loan.repay_method` / `term_months`，放款时按期限天数折算月数。口径：月利率 = 年化 ÷ 12 ÷ 100，利息按剩余本金逐期计，末期把尾差并进本金，各期本金合计正好等于本金；已结清的期按累计已还本金推断，过应还日未结清的标逾期。计划是纯计算，不落库、不写流水。`loan-schedule-smoke.ps1` 41 项覆盖三种方式摊法、合计自洽、末期归零、应还日递增、状态标记、试算接口与六类参数校验。
 
 **存款类凭证**：定期存款页的存单行点「存单」打单位定期存单，账户与流水页的账户卡片点「存款证明」打存款证明。存单给存款人、结算账号、存入金额大小写、存期、利率、起息到期日、利息、自动转存与状态；存续存单的利息按本金 × 年化 ÷ 12 × 期数试算并标「预计到期利息」，已到期或已支取用实际结息金额。存款证明给编号、兹证明段、账户信息表（含余额大小写与可用余额）与有效期，零余额也能出。两页只读快照、不冻结资金，均自带打印样式。`certificate-smoke.ps1` 36 项覆盖两类凭证的字段、金额大写与试算接口对拍、存续与已结清存单的利息标签差异、账户性质与状态中文、零余额与不存在拦截。
+
+**账户明细查询**：账户与流水页的流水区支持按日期区间、方向、业务类型、金额区间与关键字组合筛选，关键字同时匹配流水号、对方户名、对方账号、关联业务号与摘要。上方汇总条随筛选实时给出笔数、收入合计、支出合计与净额，和表格同一套条件。业务类型下拉取字典 `BizType`，与表格里的中文名同源。点「导出」按当前条件下 CSV，文件头给户名、账号、币种、笔数与导出时间，正文列与对账单明细一致，方向与业务类型都是中文，带 BOM 与 CRLF，Excel 直接打开不乱码。「重置」清空条件回到全量。分页、汇总、导出三处共用一份 `TxnQuery`，账户不存在时统一报 `{code:400}`，不再出现查空账号返回 200。`txn-query-smoke.ps1` 53 项覆盖全量汇总自洽、收支方向互补、业务类型与关键字命中、金额区间与倒置、组合条件分页去重、当日区间、CSV 表头与行数对拍、BOM、中文转码与三类异常。

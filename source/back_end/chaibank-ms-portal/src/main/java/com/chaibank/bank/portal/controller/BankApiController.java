@@ -2,6 +2,7 @@ package com.chaibank.portal.controller;
 
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.chaibank.account.dto.DepositDTO;
+import com.chaibank.account.dto.TxnQuery;
 import com.chaibank.account.entity.BankAccount;
 import com.chaibank.account.entity.BankTxn;
 import com.chaibank.account.service.BankAccountService;
@@ -12,6 +13,7 @@ import com.chaibank.acquiring.service.CardAuthService;
 import com.chaibank.acquiring.service.ThreeDsService;
 import com.chaibank.acquiring.vo.AuthVO;
 import com.chaibank.common.ApiResult;
+import com.chaibank.portal.service.TxnCsvService;
 import com.chaibank.statement.entity.BankStatement;
 import com.chaibank.statement.service.StatementService;
 import com.chaibank.transfer.dto.PayoutDTO;
@@ -52,6 +54,7 @@ public class BankApiController {
     private final com.chaibank.org.service.BankOrgService orgs;
     private final com.chaibank.statement.service.ReconFileService reconFileService;
     private final com.chaibank.account.service.LedgerService ledger;
+    private final TxnCsvService txnCsvs;
 
     /** 分录列表。 */
     @GetMapping("/ledger/entries")
@@ -102,10 +105,53 @@ public class BankApiController {
     public ApiResult<IPage<BankTxn>> txns(@PathVariable String accountNo,
                                           @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
                                           @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+                                          @RequestParam(required = false) String direction,
+                                          @RequestParam(required = false) String bizType,
+                                          @RequestParam(required = false) String keyword,
+                                          @RequestParam(required = false) Long minAmountMinor,
+                                          @RequestParam(required = false) Long maxAmountMinor,
                                           @RequestParam(defaultValue = "1") int page,
                                           @RequestParam(defaultValue = "20") int size) {
-        return ApiResult.ok(accounts.pageTxns(accountNo, from, to, page, size));
+        return ApiResult.ok(accounts.pageTxns(new TxnQuery(accountNo, from, to, direction, bizType,
+                keyword, minAmountMinor, maxAmountMinor), page, size));
     }
+
+    /** 当前筛选条件下的笔数与收支合计，账户页汇总条用。 */
+    @GetMapping("/accounts/{accountNo}/txns/summary")
+    public ApiResult<java.util.Map<String, Object>> txnSummary(
+            @PathVariable String accountNo,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+            @RequestParam(required = false) String direction,
+            @RequestParam(required = false) String bizType,
+            @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) Long minAmountMinor,
+            @RequestParam(required = false) Long maxAmountMinor) {
+        return ApiResult.ok(accounts.summaryTxns(new TxnQuery(accountNo, from, to, direction, bizType,
+                keyword, minAmountMinor, maxAmountMinor)));
+    }
+
+    /** 按筛选条件导出明细 CSV。 */
+    @GetMapping("/accounts/{accountNo}/txns.csv")
+    public ResponseEntity<byte[]> txnCsv(@PathVariable String accountNo,
+                                         @RequestParam(required = false)
+                                         @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+                                         @RequestParam(required = false)
+                                         @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+                                         @RequestParam(required = false) String direction,
+                                         @RequestParam(required = false) String bizType,
+                                         @RequestParam(required = false) String keyword,
+                                         @RequestParam(required = false) Long minAmountMinor,
+                                         @RequestParam(required = false) Long maxAmountMinor) {
+        TxnQuery q = new TxnQuery(accountNo, from, to, direction, bizType, keyword, minAmountMinor, maxAmountMinor);
+        return ResponseEntity.ok()
+                .header("Content-Disposition", "attachment; filename=" + txnCsvs.fileName(q))
+                .contentType(MediaType.parseMediaType("text/csv;charset=UTF-8"))
+                .body(txnCsvs.build(q, TxnCsvService.MAX_ROWS));
+    }
+
+    // 分页查询统一走 TxnQuery：条件为空时等价于原来的纯日期分页，
+    // 顺带把「账户不存在就报错」的校验带上，避免查空账号也返回 200。
 
     /** 入账（清算入账 / 柜面入金），按 refNo 幂等。 */
     @PostMapping("/deposits")

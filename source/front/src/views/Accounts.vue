@@ -1,10 +1,12 @@
 <script setup>
-import { onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import portalApi from '@/api/portal'
 import { accountTypeText, amount, bizTypeText, money, time } from '@/lib/format'
 import { loadOrgs, orgName, orgState } from '@/lib/orgs'
+import { useDicts, dictOptions } from '@/lib/dict'
 
+const dicts = useDicts()
 const accounts = ref([])
 const current = ref('')
 const rows = ref([])
@@ -13,6 +15,24 @@ const loading = ref(false)
 const range = ref([])
 const orgFilter = ref('')
 const page = reactive({ page: 1, size: 20 })
+const filter = reactive({ direction: '', bizType: '', keyword: '', minYuan: null, maxYuan: null })
+const summary = ref({ count: 0, creditMinor: 0, debitMinor: 0, netMinor: 0 })
+
+// 业务类型下拉取后端枚举，和流水列表里的中文名同源
+const bizTypes = computed(() => dictOptions(dicts, 'BizType'))
+
+/** 把页面上的筛选条件收成接口参数，金额从元换算到分。 */
+function queryParams() {
+  return {
+    from: range.value?.[0] || undefined,
+    to: range.value?.[1] || undefined,
+    direction: filter.direction || undefined,
+    bizType: filter.bizType || undefined,
+    keyword: filter.keyword.trim() || undefined,
+    minAmountMinor: filter.minYuan == null ? undefined : Math.round(filter.minYuan * 100),
+    maxAmountMinor: filter.maxYuan == null ? undefined : Math.round(filter.maxYuan * 100)
+  }
+}
 
 async function loadAccounts() {
   accounts.value = await portalApi.accounts({ orgNo: orgFilter.value || undefined })
@@ -25,17 +45,37 @@ async function loadTxns() {
   if (!current.value) return
   loading.value = true
   try {
-    const res = await portalApi.txns(current.value, {
-      from: range.value?.[0] || undefined,
-      to: range.value?.[1] || undefined,
-      page: page.page,
-      size: page.size
-    })
+    const params = queryParams()
+    const res = await portalApi.txns(current.value, { ...params, page: page.page, size: page.size })
     rows.value = res.records || []
     total.value = res.total || 0
+    summary.value = await portalApi.txnSummary(current.value, params)
   } finally {
     loading.value = false
   }
+}
+
+/** 查询：条件变了就回第一页。 */
+function search() {
+  page.page = 1
+  loadTxns()
+}
+
+/** 重置：清空筛选与日期，回到全量。 */
+function resetFilter() {
+  filter.direction = ''
+  filter.bizType = ''
+  filter.keyword = ''
+  filter.minYuan = null
+  filter.maxYuan = null
+  range.value = []
+  search()
+}
+
+/** 导出：后端按同一套条件生成 CSV，新窗口直接下载。 */
+function exportCsv() {
+  if (!current.value) return
+  window.open(portalApi.txnCsvUrl(current.value, queryParams()), '_blank')
 }
 
 async function selectAccount(no) {
@@ -227,15 +267,46 @@ async function closeAccount(a) {
         <strong>账户流水</strong>
         <span class="hint">{{ current }}</span>
         <div class="spacer" />
+        <el-button size="small" @click="exportCsv">导出</el-button>
+      </div>
+
+      <div class="row mt-3" style="flex-wrap: wrap; gap: 8px">
         <el-date-picker
           v-model="range"
           type="daterange"
           value-format="YYYY-MM-DD"
           start-placeholder="起始日"
           end-placeholder="截止日"
-          style="width: 260px"
-          @change="page.page = 1; loadTxns()"
+          style="width: 240px"
+          @change="search"
         />
+        <el-select v-model="filter.direction" clearable placeholder="方向" style="width: 100px" @change="search">
+          <el-option label="收入" value="CREDIT" />
+          <el-option label="支出" value="DEBIT" />
+        </el-select>
+        <el-select v-model="filter.bizType" clearable filterable placeholder="业务类型" style="width: 150px" @change="search">
+          <el-option v-for="b in bizTypes" :key="b.code" :label="b.label" :value="b.code" />
+        </el-select>
+        <el-input
+          v-model="filter.keyword"
+          placeholder="流水号 / 对方户名 / 摘要"
+          clearable
+          style="width: 220px"
+          @keyup.enter="search"
+          @clear="search"
+        />
+        <el-input-number v-model="filter.minYuan" :min="0" :controls="false" placeholder="金额从" style="width: 105px" />
+        <span class="muted">—</span>
+        <el-input-number v-model="filter.maxYuan" :min="0" :controls="false" placeholder="金额到" style="width: 105px" />
+        <el-button type="primary" size="small" @click="search">查询</el-button>
+        <el-button size="small" @click="resetFilter">重置</el-button>
+      </div>
+
+      <div class="row mt-3 txn-sum">
+        <span>共 <b>{{ summary.count }}</b> 笔</span>
+        <span class="money-in">收入 {{ amount(summary.creditMinor) }}</span>
+        <span class="money-out">支出 {{ amount(summary.debitMinor) }}</span>
+        <span>净额 <b :class="summary.netMinor >= 0 ? 'money-in' : 'money-out'">{{ amount(summary.netMinor) }}</b></span>
       </div>
 
       <el-table v-loading="loading" :data="rows" size="small" class="mt-3">

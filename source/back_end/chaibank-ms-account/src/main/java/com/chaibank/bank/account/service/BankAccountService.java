@@ -2,6 +2,7 @@ package com.chaibank.account.service;
 
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.chaibank.account.dto.DepositDTO;
+import com.chaibank.account.dto.TxnQuery;
 import com.chaibank.account.entity.BankAccount;
 import com.chaibank.account.entity.BankTxn;
 import com.chaibank.account.mapper.BankAccountMapper;
@@ -19,6 +20,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 
 /** 账户域：余额、流水、入账（清算入账与柜面入金共用）。 */
 @Slf4j
@@ -53,6 +55,24 @@ public class BankAccountService {
     /** 分页流水。 */
     public IPage<BankTxn> pageTxns(String accountNo, LocalDate from, LocalDate to, int page, int size) {
         return txns.page(accountNo, from, to, page, size);
+    }
+
+    /** 带筛选的分页流水。 */
+    public IPage<BankTxn> pageTxns(TxnQuery query, int page, int size) {
+        require(query.accountNo());
+        return txns.page(query, page, size);
+    }
+
+    /** 筛选结果合计：笔数、收入、支出、净额。 */
+    public Map<String, Object> summaryTxns(TxnQuery query) {
+        require(query.accountNo());
+        return txns.summary(query);
+    }
+
+    /** 导出用明细，最多 limit 条。 */
+    public List<BankTxn> exportTxns(TxnQuery query, int limit) {
+        require(query.accountNo());
+        return txns.listForExport(query, limit);
     }
 
     /** 某账户某日流水，对账单与 CSV 共用。 */
@@ -156,11 +176,21 @@ public class BankAccountService {
         rev.setBizType(BIZ_REVERSAL);
         rev.setCounterpartyName(ori.getCounterpartyName());
         rev.setRefNo(txnNo);
-        rev.setRemark("冲正 " + ori.getBizType() + "：" + (reason == null || reason.isBlank() ? "差错调整" : reason));
+        rev.setRemark("冲正" + bizLabel(ori.getBizType()) + "：" + (reason == null || reason.isBlank() ? "差错调整" : reason));
         rev.setOccurredAt(LocalDateTime.now());
         rev.setCreatedAt(LocalDateTime.now());
         txns.save(rev);
         log.info("冲正完成 原流水={} 冲正流水={} 金额={}", txnNo, rev.getTxnNo(), ori.getAmountMinor());
         return rev;
+    }
+
+    /** 冲正摘要里带原业务类型的中文名，别把枚举 code 漏到界面和回单上。 */
+    private String bizLabel(String code) {
+        for (Enums.BizType b : Enums.BizType.values()) {
+            if (b.name().equals(code)) {
+                return " " + b.label();
+            }
+        }
+        return code == null ? "" : " " + code;
     }
 }

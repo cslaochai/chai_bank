@@ -10,6 +10,17 @@ export default {
   orgs: () => request.get('/portal/orgs'),
   accounts: params => request.get('/portal/accounts', { params }),
   txns: (accountNo, params) => request.get(`/portal/accounts/${accountNo}/txns`, { params }),
+  /** 筛选条件下的笔数与收支合计。 */
+  txnSummary: (accountNo, params) =>
+    request.get(`/portal/accounts/${accountNo}/txns/summary`, { params }),
+  /** 明细导出：带筛选参数直接开新窗口下载 CSV。 */
+  txnCsvUrl: (accountNo, params) => {
+    const q = Object.entries(params || {})
+      .filter(([, v]) => v !== undefined && v !== null && v !== '')
+      .map(([k, v]) => `${k}=${encodeURIComponent(v)}`)
+      .join('&')
+    return `${request.defaults.baseURL}/bank/accounts/${accountNo}/txns.csv${q ? '?' + q : ''}` 
+  },
   transfers: params => request.get('/bank/transfers', { params }),
   pendingTransfers: limit => request.get('/bank/transfers/pending', { params: { limit } }),
   transferSummary: () => request.get('/bank/transfers/summary'),

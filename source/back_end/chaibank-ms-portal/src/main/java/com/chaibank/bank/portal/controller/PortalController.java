@@ -1,6 +1,7 @@
 package com.chaibank.portal.controller;
 
 import com.baomidou.mybatisplus.core.metadata.IPage;
+import com.chaibank.account.dto.TxnQuery;
 import com.chaibank.account.entity.BankAccount;
 import com.chaibank.account.entity.BankTxn;
 import com.chaibank.account.service.BankAccountService;
@@ -34,6 +35,7 @@ import org.springframework.web.bind.annotation.RestController;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 
 /** 企业网银门户接口：登录后凭令牌访问。 */
 @RestController
@@ -156,14 +158,36 @@ public class PortalController {
         return ApiResult.ok(accounts.listAccounts(orgNo));
     }
 
-    /** 账户流水。 */
+    /** 账户流水，支持方向、业务类型、关键字、金额区间筛选。 */
     @GetMapping("/accounts/{accountNo}/txns")
     public ApiResult<IPage<BankTxn>> txns(@PathVariable String accountNo,
                                           @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
                                           @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+                                          @RequestParam(required = false) String direction,
+                                          @RequestParam(required = false) String bizType,
+                                          @RequestParam(required = false) String keyword,
+                                          @RequestParam(required = false) Long minAmountMinor,
+                                          @RequestParam(required = false) Long maxAmountMinor,
                                           @RequestParam(defaultValue = "1") int page,
                                           @RequestParam(defaultValue = "20") int size) {
-        return ApiResult.ok(accounts.pageTxns(accountNo, from, to, page, size));
+        return ApiResult.ok(accounts.pageTxns(
+                new TxnQuery(accountNo, from, to, direction, bizType, keyword, minAmountMinor, maxAmountMinor),
+                page, size));
+    }
+
+    /** 筛选结果合计，账户页汇总条用。 */
+    @GetMapping("/accounts/{accountNo}/txns/summary")
+    public ApiResult<Map<String, Object>> txnSummary(
+            @PathVariable String accountNo,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+            @RequestParam(required = false) String direction,
+            @RequestParam(required = false) String bizType,
+            @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) Long minAmountMinor,
+            @RequestParam(required = false) Long maxAmountMinor) {
+        return ApiResult.ok(accounts.summaryTxns(
+                new TxnQuery(accountNo, from, to, direction, bizType, keyword, minAmountMinor, maxAmountMinor)));
     }
 
     /** 网银发起出款。 */

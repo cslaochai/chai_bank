@@ -184,6 +184,17 @@ body {
 .money { font-variant-numeric: tabular-nums; }
 .money-in { color: var(--his-ok); }
 .money-out { color: var(--his-bad); }
+
+/* 账户页流水汇总条：笔数与收支一眼看完 */
+.txn-sum {
+  gap: 20px;
+  padding: 8px 12px;
+  font-size: 13px;
+  color: var(--his-text-2, #5a6675);
+  background: #f6f9fc;
+  border: 1px solid #e3ebf3;
+  border-radius: 4px;
+}
 .hint { font-size: 12px; color: var(--his-muted); }
 .mt-3 { margin-top: 12px; }
 .mt-4 { margin-top: 16px; }
