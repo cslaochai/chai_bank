@@ -41,6 +41,12 @@ public class BankAccount {
     /** 可用余额（分）。 */
     private Long availableMinor;
 
+    /** 单笔限额（分），为空不限。 */
+    private Long singleLimitMinor;
+
+    /** 日累计限额（分），为空不限。 */
+    private Long dailyLimitMinor;
+
     /** 归属方：平台主体号或商户号。 */
     private String ownerRef;
 

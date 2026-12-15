@@ -52,6 +52,7 @@ public class BatchPaymentService {
     private final BatchPolicy policy;
     private final com.chaibank.operator.service.OperatorService operatorService;
     private final com.chaibank.account.service.AccountFreezeService freezeService;
+    private final com.chaibank.account.service.AccountLimitService accountLimits;
 
     /**
      * 录入批次：校验明细、算合计，达阈值转待复核。
@@ -75,6 +76,9 @@ public class BatchPaymentService {
             throw new BizException("付款账户状态不可代发：" + payer.getStatus());
         }
         freezeService.assertPayable(payer.getAccountNo());
+        // 账户限额：逐笔看单笔上限，整批合计看当日剩余
+        accountLimits.checkBatch(payer.getAccountNo(),
+                dto.items().stream().map(BatchItemDTO::amountMinor).toList());
         // 录入人权限与账户授权先过一遍，再谈明细
         com.chaibank.operator.entity.BankOperator maker =
                 operatorService.assertMaker(dto.maker(), payer.getAccountNo());

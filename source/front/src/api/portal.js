@@ -16,6 +16,11 @@ export default {
   /** 筛选条件下的笔数与收支合计。 */
   txnSummary: (accountNo, params) =>
     request.get(`/portal/accounts/${accountNo}/txns/summary`, { params }),
+  /** 账户限额与今日已发生、剩余额度。 */
+  accountLimits: accountNo => request.get(`/portal/accounts/${accountNo}/limits`),
+  /** 维护限额，金额传 null 表示取消该维度。 */
+  updateAccountLimits: (accountNo, singleLimitMinor, dailyLimitMinor) =>
+    request.put(`/portal/accounts/${accountNo}/limits`, null, { params: { singleLimitMinor, dailyLimitMinor } }),
   /** 明细导出：带筛选参数直接开新窗口下载 CSV。 */
   txnCsvUrl: (accountNo, params) => {
     const q = Object.entries(params || {})

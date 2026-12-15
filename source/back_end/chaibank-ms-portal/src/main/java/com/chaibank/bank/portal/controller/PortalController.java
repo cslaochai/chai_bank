@@ -54,6 +54,31 @@ public class PortalController {
     private final com.chaibank.org.service.BankOrgService orgs;
     private final com.chaibank.statement.service.ReconFileService reconFiles;
     private final com.chaibank.account.service.LedgerService ledger;
+    private final com.chaibank.account.service.AccountLimitService limits;
+
+    /** 账户限额与今日剩余额度。 */
+    @GetMapping("/accounts/{accountNo}/limits")
+    public ApiResult<Map<String, Object>> limits(@PathVariable String accountNo) {
+        BankAccount a = limits.limitsOf(accountNo);
+        if (a == null) {
+            throw new com.chaibank.common.BizException("账户不存在：" + accountNo);
+        }
+        Map<String, Object> m = new java.util.LinkedHashMap<>();
+        m.put("accountNo", a.getAccountNo());
+        m.put("singleLimitMinor", a.getSingleLimitMinor());
+        m.put("dailyLimitMinor", a.getDailyLimitMinor());
+        m.put("todayDebitMinor", limits.dailyDebitMinor(accountNo));
+        m.put("dailyRemainingMinor", limits.dailyRemaining(accountNo));
+        return ApiResult.ok(m);
+    }
+
+    /** 维护限额，传空即取消该维度限制。 */
+    @org.springframework.web.bind.annotation.PutMapping("/accounts/{accountNo}/limits")
+    public ApiResult<BankAccount> updateLimits(@PathVariable String accountNo,
+                                               @RequestParam(required = false) Long singleLimitMinor,
+                                               @RequestParam(required = false) Long dailyLimitMinor) {
+        return ApiResult.ok(limits.updateLimits(accountNo, singleLimitMinor, dailyLimitMinor));
+    }
 
     /** 分录列表。 */
     @GetMapping("/ledger/entries")

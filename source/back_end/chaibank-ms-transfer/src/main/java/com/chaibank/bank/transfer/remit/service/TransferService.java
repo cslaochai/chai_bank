@@ -51,6 +51,7 @@ public class TransferService {
     private final TransferPolicy policy;
     private final com.chaibank.operator.service.OperatorService operatorService;
     private final com.chaibank.account.service.AccountFreezeService freezeService;
+    private final com.chaibank.account.service.AccountLimitService accountLimits;
 
     /**
      * 录入转账：校验要素与限额，落待复核；小额（低于免复核阈值）直接执行。
@@ -80,6 +81,8 @@ public class TransferService {
             throw new BizException("付款账户币种为 " + payer.getCurrency() + "，不能转 " + currency);
         }
         assertWithinLimits(payer.getAccountNo(), dto.amountMinor());
+        // 账户级限额：单笔与日累计，超限在落单前就拦掉
+        accountLimits.checkDebit(payer.getAccountNo(), dto.amountMinor());
         // 录入人必须在册、角色可录、账户有付款权，限额还要过本人那一档
         com.chaibank.operator.entity.BankOperator maker =
                 operatorService.assertMaker(dto.maker(), payer.getAccountNo());

@@ -219,6 +219,50 @@ async function closeAccount(a) {
   await loadAccounts()
   await loadTxns()
 }
+
+/* ---------- 账户限额 ---------- */
+
+const limitVisible = ref(false)
+const limitSaving = ref(false)
+const limitInfo = ref(null)
+const limitAccount = ref(null)
+const limitForm = reactive({ singleYuan: null, dailyYuan: null })
+
+/** 打开限额弹框：库里存分，页面按元回填，留空表示不限。 */
+async function showLimit(a) {
+  limitAccount.value = a
+  limitInfo.value = await portalApi.accountLimits(a.accountNo)
+  limitForm.singleYuan = limitInfo.value.singleLimitMinor == null ? null : limitInfo.value.singleLimitMinor / 100
+  limitForm.dailyYuan = limitInfo.value.dailyLimitMinor == null ? null : limitInfo.value.dailyLimitMinor / 100
+  limitVisible.value = true
+}
+
+/** 今日剩余额度：未设日限额返回「不限」。 */
+const limitRemaining = computed(() => {
+  const v = limitInfo.value?.dailyRemainingMinor
+  return v == null ? '不限' : amount(v)
+})
+
+async function submitLimit() {
+  if (limitForm.singleYuan != null && limitForm.dailyYuan != null && limitForm.singleYuan > limitForm.dailyYuan) {
+    ElMessage.warning('单笔限额不能大于日累计限额')
+    return
+  }
+  limitSaving.value = true
+  try {
+    await portalApi.updateAccountLimits(
+      limitAccount.value.accountNo,
+      limitForm.singleYuan == null ? null : Math.round(limitForm.singleYuan * 100),
+      limitForm.dailyYuan == null ? null : Math.round(limitForm.dailyYuan * 100)
+    )
+    ElMessage.success('限额已保存')
+    limitVisible.value = false
+    await loadAccounts()
+    await loadTrend()
+  } finally {
+    limitSaving.value = false
+  }
+}
 </script>
 
 <template>
@@ -253,7 +297,11 @@ async function closeAccount(a) {
         <div class="stat-foot">
           {{ a.accountNo }}<br />{{ a.accountName }}
           <div v-if="a.status === 'CLOSED'" class="muted">已关户 · {{ a.closeReason }}</div>
-          <div v-else class="stat-act">
+          <div v-else-if="a.singleLimitMinor || a.dailyLimitMinor" class="muted">
+            限额 单笔 {{ a.singleLimitMinor ? amount(a.singleLimitMinor) : '不限' }} · 日 {{ a.dailyLimitMinor ? amount(a.dailyLimitMinor) : '不限' }}
+          </div>
+          <div v-if="a.status !== 'CLOSED'" class="stat-act">
+            <el-button link type="primary" size="small" @click.stop="showLimit(a)">限额</el-button>
             <el-button link type="primary" size="small" @click.stop="balanceCert(a)">存款证明</el-button>
             <el-button link type="danger" size="small" @click.stop="closeAccount(a)">关户</el-button>
           </div>
@@ -292,6 +340,30 @@ async function closeAccount(a) {
       <template #footer>
         <el-button @click="openVisible = false">取消</el-button>
         <el-button type="primary" :loading="opening" @click="submitOpen">确认开户</el-button>
+      </template>
+    </el-dialog>
+
+    <el-dialog v-model="limitVisible" title="账户限额" width="460px">
+      <div class="muted" style="margin-bottom: 10px">
+        {{ limitAccount?.accountNo }} · {{ limitAccount?.accountName }}
+      </div>
+      <el-form label-width="96px">
+        <el-form-item label="单笔限额">
+          <el-input-number v-model="limitForm.singleYuan" :min="0" :controls="false" placeholder="不限" style="width: 160px" />
+          <span class="muted" style="margin-left: 8px">元，留空不限</span>
+        </el-form-item>
+        <el-form-item label="日累计限额">
+          <el-input-number v-model="limitForm.dailyYuan" :min="0" :controls="false" placeholder="不限" style="width: 160px" />
+          <span class="muted" style="margin-left: 8px">元，留空不限</span>
+        </el-form-item>
+        <el-form-item label="今日已出账">
+          <span>{{ amount(limitInfo?.todayDebitMinor || 0) }}</span>
+          <span class="muted" style="margin-left: 12px">剩余 {{ limitRemaining }}</span>
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="limitVisible = false">取消</el-button>
+        <el-button type="primary" :loading="limitSaving" @click="submitLimit">保存</el-button>
       </template>
     </el-dialog>
 

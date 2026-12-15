@@ -6,6 +6,7 @@ import com.chaibank.account.dto.DepositDTO;
 import com.chaibank.account.dto.TxnQuery;
 import com.chaibank.account.entity.BankAccount;
 import com.chaibank.account.entity.BankTxn;
+import com.chaibank.account.service.AccountLimitService;
 import com.chaibank.account.service.BankAccountService;
 import com.chaibank.acquiring.dto.CardAuthDTO;
 import com.chaibank.acquiring.entity.CardAuth;
@@ -28,6 +29,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -56,6 +58,7 @@ public class BankApiController {
     private final com.chaibank.statement.service.ReconFileService reconFileService;
     private final com.chaibank.account.service.LedgerService ledger;
     private final TxnCsvService txnCsvs;
+    private final AccountLimitService accountLimits;
 
     /** 分录列表。 */
     @GetMapping("/ledger/entries")
@@ -130,6 +133,30 @@ public class BankApiController {
             @RequestParam(required = false) Long maxAmountMinor) {
         return ApiResult.ok(accounts.summaryTxns(new TxnQuery(accountNo, from, to, direction, bizType,
                 keyword, minAmountMinor, maxAmountMinor)));
+    }
+
+    /** 账户限额维护：传空表示取消该维度限制。 */
+    @PutMapping("/accounts/{accountNo}/limits")
+    public ApiResult<BankAccount> updateLimits(@PathVariable String accountNo,
+                                               @RequestParam(required = false) Long singleLimitMinor,
+                                               @RequestParam(required = false) Long dailyLimitMinor) {
+        return ApiResult.ok(accountLimits.updateLimits(accountNo, singleLimitMinor, dailyLimitMinor));
+    }
+
+    /** 今日剩余额度，未设日限额返回 null。 */
+    @GetMapping("/accounts/{accountNo}/limits")
+    public ApiResult<java.util.Map<String, Object>> limits(@PathVariable String accountNo) {
+        BankAccount a = accountLimits.limitsOf(accountNo);
+        if (a == null) {
+            throw new com.chaibank.common.BizException("账户不存在：" + accountNo);
+        }
+        java.util.Map<String, Object> m = new java.util.LinkedHashMap<>();
+        m.put("accountNo", a.getAccountNo());
+        m.put("singleLimitMinor", a.getSingleLimitMinor());
+        m.put("dailyLimitMinor", a.getDailyLimitMinor());
+        m.put("todayDebitMinor", accountLimits.dailyDebitMinor(accountNo));
+        m.put("dailyRemainingMinor", accountLimits.dailyRemaining(accountNo));
+        return ApiResult.ok(m);
     }
 
     /** 近 N 日日终余额走势，账户页折线图用。 */
