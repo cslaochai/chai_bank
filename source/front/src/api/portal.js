@@ -136,5 +136,20 @@ export default {
   currencyReport: bizDate => request.get('/bank/clearing/report/currencies', { params: { bizDate } }),
   /** 差错冲正。 */
   reverseTxn: (txnNo, reason) =>
-    request.post(`/portal/txns/${txnNo}/reverse`, null, { params: { reason } })
+    request.post(`/portal/txns/${txnNo}/reverse`, null, { params: { reason } }),
+  /** 批量代发。 */
+  batchList: params => request.get('/bank/batch-payments', { params }),
+  batchSummary: () => request.get('/bank/batch-payments/summary'),
+  batchPending: (limit = 50) => request.get('/bank/batch-payments/pending', { params: { limit } }),
+  batchDetail: no => request.get(`/bank/batch-payments/${no}`),
+  batchItems: no => request.get(`/bank/batch-payments/${no}/items`),
+  batchParse: body => request.post('/bank/batch-payments/parse', body),
+  batchCreate: body => request.post('/bank/batch-payments', body),
+  batchApprove: (no, checker, comment) =>
+    request.post(`/bank/batch-payments/${no}/approve`, null, { params: { checker, comment } }),
+  batchReject: (no, checker, reason) =>
+    request.post(`/bank/batch-payments/${no}/reject`, null, { params: { checker, reason } }),
+  batchCancel: (no, operator, reason) =>
+    request.post(`/bank/batch-payments/${no}/cancel`, null, { params: { operator, reason } }),
+  batchReceiptUrl: no => `/api/bank/batch-payments/${no}/receipt.csv`
 }

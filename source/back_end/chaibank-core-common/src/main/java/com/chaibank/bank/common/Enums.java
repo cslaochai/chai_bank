@@ -558,4 +558,76 @@ public final class Enums {
             return label;
         }
     }
+
+    /** 批量代发批次类型。 */
+    public enum BatchType {
+        PAYROLL("代发工资"),
+        PAYOUT("批量付款"),
+        REFUND("批量退款");
+
+        private final String label;
+
+        BatchType(String label) {
+            this.label = label;
+        }
+
+        /** 中文名。 */
+        public String label() {
+            return label;
+        }
+
+        /** 按码取值，非法直接报错。 */
+        public static BatchType of(String code) {
+            if (code == null) {
+                throw new com.chaibank.common.BizException("请选择批次类型");
+            }
+            for (BatchType t : values()) {
+                if (t.name().equalsIgnoreCase(code)) {
+                    return t;
+                }
+            }
+            throw new com.chaibank.common.BizException("不支持的批次类型：" + code);
+        }
+    }
+
+    /** 批量代发批次状态。 */
+    public enum BatchStatus {
+        VALIDATED("已校验"),
+        PENDING_APPROVAL("待复核"),
+        PROCESSING("执行中"),
+        DONE("全部成功"),
+        PARTIAL_FAILED("部分失败"),
+        FAILED("全部失败"),
+        REJECTED("已退回"),
+        CANCELLED("已撤销");
+
+        private final String label;
+
+        BatchStatus(String label) {
+            this.label = label;
+        }
+
+        /** 中文名。 */
+        public String label() {
+            return label;
+        }
+    }
+
+    /** 批量代发明细状态。 */
+    public enum BatchItemStatus {
+        PENDING("待执行"),
+        SUCCESS("成功"),
+        FAILED("失败");
+
+        private final String label;
+
+        BatchItemStatus(String label) {
+            this.label = label;
+        }
+
+        /** 中文名。 */
+        public String label() {
+            return label;
+        }
+    }
 }

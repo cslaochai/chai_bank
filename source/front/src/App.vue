@@ -17,6 +17,7 @@ const navs = [
   { path: '/dashboard', label: '首页总览', icon: TrendCharts },
   { path: '/accounts', label: '账户与流水', icon: Coin },
   { path: '/transfers', label: '转账与复核', icon: Right },
+  { path: '/batch', label: '批量代发', icon: SetUp },
   { path: '/payouts', label: '出款业务', icon: Money },
   { path: '/statements', label: '对账单', icon: Document },
   { path: '/ledger', label: '记账分录', icon: Notebook },

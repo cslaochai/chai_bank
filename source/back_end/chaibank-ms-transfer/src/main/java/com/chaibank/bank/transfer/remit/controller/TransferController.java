@@ -87,7 +87,7 @@ public class TransferController {
     @PostMapping("/transfers/{transferNo}/reject")
     public ApiResult<BankTransferOrder> reject(@PathVariable String transferNo,
                                                @RequestParam String checker,
-                                               @RequestParam String reason) {
+                                               @RequestParam(required = false) String reason) {
         return ApiResult.ok(transfers.reject(transferNo, checker, reason));
     }
 

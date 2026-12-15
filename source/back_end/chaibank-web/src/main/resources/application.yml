@@ -107,3 +107,11 @@ chaibank:
     sender-usd: ${CHAIBANK_TRANSFER_SENDER_USD:CHAI_OS}
     # 归口法人：收款人簿等未指定法人时的默认归属
     default-org: ${CHAIBANK_TRANSFER_DEFAULT_ORG:CHB-CN}
+  # 批量代发：一批明细只审一次，审完逐笔执行
+  batch:
+    # 单批最多明细条数
+    max-items: ${CHAIBANK_BATCH_MAX_ITEMS:500}
+    # 单条明细上限，默认 20 万元
+    single-item-limit-minor: ${CHAIBANK_BATCH_SINGLE_ITEM_LIMIT:20000000}
+    # 整批合计上限，默认 2000 万元
+    total-limit-minor: ${CHAIBANK_BATCH_TOTAL_LIMIT:2000000000}
