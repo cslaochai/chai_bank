@@ -82,10 +82,22 @@ async function closeSession(row) {
 async function verifyMsg(row) {
   const r = await portalApi.verifyClearingMessage(row.msgId)
   if (r.valid) {
-    ElMessage.success(`${r.msgId} 签名有效`)
+    ElMessage.success(`${r.msgId} 签名有效（密钥 v${r.keyVersion ?? '-'}）`)
   } else {
     ElMessage.error(`${r.msgId} 签名校验失败`)
   }
+}
+
+/** 轮换签名密钥：旧公钥保留，历史报文仍可验。 */
+async function rotateKey() {
+  await ElMessageBox.confirm(
+    '将生成新的 EC P-256 密钥对并升版本，旧密钥停用但保留公钥，历史报文仍可按版本验签。',
+    '轮换密钥',
+    { type: 'warning' }
+  )
+  const k = await portalApi.rotateSigningKey('admin')
+  ElMessage.success(`已轮换到 v${k.keyVersion}，指纹 ${k.fingerprint}`)
+  await loadSigningKey()
 }
 
 async function submit() {
@@ -254,10 +266,11 @@ onMounted(async () => {
       </el-table>
       <div class="row" style="margin-top: 10px" v-if="signingKey">
         <span class="muted">
-          报文签名 {{ signingKey.algorithm }}（{{ signingKey.curve }}），公钥指纹
+          报文签名 {{ signingKey.algorithm }}（{{ signingKey.curve }}）v{{ signingKey.keyVersion }}，公钥指纹
           <b>{{ signingKey.fingerprint }}</b>
         </span>
         <el-button link type="primary" @click="copy(signingKey.publicKey)">复制公钥</el-button>
+        <el-button link type="warning" @click="rotateKey">轮换密钥</el-button>
       </div>
     </div>
 

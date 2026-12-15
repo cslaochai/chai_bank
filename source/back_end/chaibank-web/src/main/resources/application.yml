@@ -57,6 +57,9 @@ chaibank:
   # ISO 8583 DE64 MAC 密钥（ISO 9797-1 算法 3，演示明文）
   network:
     mac-key: ${CHAIBANK_MAC_KEY:0123456789ABCDEF0123456789ABCDEF}
+  # 监管报送：大额交易报送阈值（分），默认 200 万元
+  compliance:
+    large-threshold-minor: ${CHAIBANK_LARGE_THRESHOLD_MINOR:200000000}
   # 跨境清算报文鉴别码（HMAC-SHA256）与清算系统标识
   clearing:
     mac-key: ${CHAIBANK_CLEARING_MAC_KEY:0123456789ABCDEF0123456789ABCDEF}

@@ -37,7 +37,7 @@ chai_bank 是一套银行端模拟系统，独立部署（端口 8096，独立�
 |---|---|
 | 后端 | 8 个 Maven 模块，单一可部署单元 |
 | 管理端 | 9 个页面 + 登录：总览、账户与流水、出款、对账单、记账分录、卡授权监控、网络与清算、跨境清算、接口密钥 |
-| 数据库 | MySQL 8，26 张表 / 16 个建表脚本，主键统一雪花号 |
+| 数据库 | MySQL 8，27 张表 / 17 个建表脚本，主键统一雪花号 |
 | 接口 | 网银面 `/api/portal/**`（Bearer 令牌）、机机面 `/api/bank/**`（合作方签名验签） |
 | 存量数据 | 2 家法人、6 个账户、6 家清算成员、1382 条记账分录、86 笔卡授权 |
 
@@ -81,6 +81,9 @@ chai_bank 是一套银行端模拟系统，独立部署（端口 8096，独立�
 
 **签名与密钥**：银行响应统一用 ECDSA P-256 私钥签名，公钥通过 `/api/bank/signing-key` 公布，ChaiPay 侧反向验签；机机接口带 `X-Partner-Id` 走合作方密钥验签。
 
+**签名密钥轮换**：密钥带版本存 `bank_signing_key`，首次启动把配置密钥落成 v1，轮换时生成新对升版本、旧对停用但保留公钥；报文记 `sign_key_version`，验签按版本取钥，轮换后历史报文照样能验。
+
+**监管报送**：pacs.008 清算成功时按金额自动生成大额待报记录（阈值默认 200 万元，同报文只报一次），可疑交易人工登记并写可疑点；状态 `PENDING → SUBMITTED → ACCEPTED`，重复报送与越级受理都会被拦。
 **监控**：`/actuator/health` 探活、`/actuator/prometheus` 出指标，带 `application=chaibank-server` 标签，可直接接 Prometheus + Grafana 看 JVM、HTTP 与业务积压。
 
 ## 技术栈
@@ -110,7 +113,7 @@ chai_bank 是一套银行端模拟系统，独立部署（端口 8096，独立�
 
 | 项 | 口径 |
 |---|---|
-| 表数量 | 26 张 / 16 个脚本（`docs/01-初始化DDL/01` → `16`） |
+| 表数量 | 27 张 / 17 个脚本（`docs/01-初始化DDL/01` → `17`） |
 | 主键 | `bigint` 雪花号，应用侧生成，列上不带 `AUTO_INCREMENT` |
 | 金额 | `bigint` 分，不用小数；报文金额按币种格式化两位小数 |
 | 枚举 | 落 `varchar`，不建 MySQL 原生 `ENUM` |
@@ -145,10 +148,10 @@ chai_bank/
 │   │   └── chaibank-web/        启动模块，端口 8096
 │   └── front/                   Vue 3 网银端，端口 5179
 └── docs/
-    ├── 01-初始化DDL/            16 个脚本，26 张表
+    ├── 01-初始化DDL/            17 个脚本，27 张表
     ├── 02-接口清单.md           二十章，含报文、清算文件、卡片与运营
     ├── 03-三本账对接.md         平台账 / 通道账 / 银行账怎么对上
-    ├── 03-验收脚本/             clearing-smoke / chargeback-smoke / ops-card-smoke / session-sign-sla-smoke
+    ├── 03-验收脚本/             clearing-smoke / chargeback-smoke / ops-card-smoke / session-sign-sla-smoke / compliance-key-smoke
     └── shots/                   页面截图
 ```
 

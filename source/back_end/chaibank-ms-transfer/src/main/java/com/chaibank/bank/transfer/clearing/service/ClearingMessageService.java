@@ -52,6 +52,7 @@ public class ClearingMessageService {
     private final SettlementSessionService sessions;
     private final ClearingSignatureService signer;
     private final com.chaibank.ops.ticket.service.TicketService tickets;
+    private final com.chaibank.ops.compliance.service.ComplianceService compliance;
 
     /** 报文鉴别码密钥，演示明文，生产放 HSM。 */
     @Value("${chaibank.clearing.mac-key:0123456789ABCDEF0123456789ABCDEF}")
@@ -183,6 +184,8 @@ public class ClearingMessageService {
             q.setReleasedAt(LocalDateTime.now());
             queue.updateById(q);
             released++;
+            largeReport(q.getMsgId(), msg.getDebtorAccount(), msg.getCreditorName(),
+                    q.getAmountMinor(), q.getCurrency());
             log.info("排队报文放行 {} 金额 {}", q.getMsgId(), q.getAmountMinor());
         }
         return released;
@@ -239,6 +242,7 @@ public class ClearingMessageService {
         msg.setPayload(xml);
         msg.setMac(mac);
         msg.setSignature(signer.sign(xml));
+        msg.setSignKeyVersion(signer.activeVersion());
         msg.setStatus("PDNG");
         msg.setCreatedAt(LocalDateTime.now());
         msg.setUpdatedAt(LocalDateTime.now());
@@ -282,6 +286,8 @@ public class ClearingMessageService {
             tickets.auto("CLEARING", msgId, "清算报文被拒 " + rejectCode,
                     rejectReason == null ? "商户/账户校验未通过" : rejectReason,
                     dto.amountMinor(), currency, "CHB-CN", "P3");
+        } else if ("ACSC".equals(msg.getStatus())) {
+            largeReport(msgId, dto.debtorAccount(), dto.creditorName(), dto.amountMinor(), currency);
         }
 
         log.info("跨境汇款 {} {} {} {} -> {}, 状态 {}", msgId, currency,
@@ -339,6 +345,7 @@ public class ClearingMessageService {
         cxl.setPayload(xml);
         cxl.setMac(mac(xml));
         cxl.setSignature(signer.sign(xml));
+        cxl.setSignKeyVersion(signer.activeVersion());
         cxl.setCreatedAt(LocalDateTime.now());
         cxl.setUpdatedAt(LocalDateTime.now());
         messages.save(cxl);
@@ -461,6 +468,7 @@ public class ClearingMessageService {
         ack.setPayload(xml);
         ack.setMac(mac(xml));
         ack.setSignature(signer.sign(xml));
+        ack.setSignKeyVersion(signer.activeVersion());
         ack.setCreatedAt(LocalDateTime.now());
         ack.setUpdatedAt(LocalDateTime.now());
         return ack;
@@ -509,6 +517,7 @@ public class ClearingMessageService {
         res.setPayload(xml);
         res.setMac(mac(xml));
         res.setSignature(signer.sign(xml));
+        res.setSignKeyVersion(signer.activeVersion());
         res.setCreatedAt(LocalDateTime.now());
         res.setUpdatedAt(LocalDateTime.now());
         return res;
@@ -548,6 +557,15 @@ public class ClearingMessageService {
             return HexFormat.of().formatHex(raw).substring(0, 16).toUpperCase();
         } catch (Exception e) {
             throw new BizException("报文鉴别码计算失败：" + e.getMessage());
+        }
+    }
+
+    /** 大额报送：达到阈值自动生成待报记录，失败只记日志不影响清算。 */
+    private void largeReport(String msgId, String accountNo, String counterparty, Long amountMinor, String currency) {
+        try {
+            compliance.reportLarge("CLEARING", msgId, accountNo, counterparty, amountMinor, currency);
+        } catch (Exception e) {
+            log.warn("大额报送生成失败 {}：{}", msgId, e.getMessage());
         }
     }
 

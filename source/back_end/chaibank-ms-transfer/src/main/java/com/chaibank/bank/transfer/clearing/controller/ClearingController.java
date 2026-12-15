@@ -6,6 +6,7 @@ import com.chaibank.transfer.clearing.entity.BankClearingMessage;
 import com.chaibank.transfer.clearing.entity.BankClearingQueue;
 import com.chaibank.transfer.clearing.entity.BankParticipant;
 import com.chaibank.transfer.clearing.entity.BankSettlementSession;
+import com.chaibank.transfer.clearing.entity.BankSigningKey;
 import com.chaibank.transfer.clearing.service.ClearingMessageService;
 import com.chaibank.transfer.clearing.service.ClearingSignatureService;
 import com.chaibank.transfer.clearing.service.SettlementSessionService;
@@ -59,23 +60,38 @@ public class ClearingController {
 
     /** 报文签名公钥（X.509 Base64）与指纹。 */
     @GetMapping("/signing-key")
-    public ApiResult<java.util.Map<String, String>> signingKey() {
+    public ApiResult<java.util.Map<String, Object>> signingKey() {
         return ApiResult.ok(java.util.Map.of(
                 "algorithm", "SHA256withECDSA",
                 "curve", "secp256r1",
+                "keyVersion", signer.active().getKeyVersion(),
                 "publicKey", signer.publicKeyBase64(),
                 "fingerprint", signer.fingerprint()));
     }
 
-    /** 用本行公钥复验某报文的签名。 */
+    /** 全部签名密钥（含已停用）。 */
+    @GetMapping("/signing-keys")
+    public ApiResult<java.util.List<BankSigningKey>> signingKeys() {
+        return ApiResult.ok(signer.list());
+    }
+
+    /** 轮换签名密钥：新对启用，旧对停用但保留公钥。 */
+    @PostMapping("/signing-keys/rotate")
+    public ApiResult<BankSigningKey> rotate(@RequestParam(required = false) String operator) {
+        return ApiResult.ok(signer.rotate(operator));
+    }
+
+    /** 用对应版本的公钥复验报文签名。 */
     @PostMapping("/messages/{msgId}/verify")
     public ApiResult<java.util.Map<String, Object>> verify(@PathVariable String msgId) {
         BankClearingMessage msg = clearing.require(msgId);
-        boolean ok = signer.verify(msg.getPayload(), msg.getSignature());
-        return ApiResult.ok(java.util.Map.of(
-                "msgId", msgId,
-                "valid", ok,
-                "mac", msg.getMac() == null ? "" : msg.getMac()));
+        boolean ok = signer.verify(msg.getPayload(), msg.getSignature(), msg.getSignKeyVersion());
+        java.util.Map<String, Object> r = new java.util.LinkedHashMap<>();
+        r.put("msgId", msgId);
+        r.put("valid", ok);
+        r.put("keyVersion", msg.getSignKeyVersion());
+        r.put("mac", msg.getMac() == null ? "" : msg.getMac());
+        return ApiResult.ok(r);
     }
 
     /** 最近报文。 */

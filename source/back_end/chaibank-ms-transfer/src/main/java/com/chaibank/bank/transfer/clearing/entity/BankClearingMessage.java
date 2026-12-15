@@ -90,6 +90,9 @@ public class BankClearingMessage {
     /** EC 私钥签名（Base64），与 HMAC 并存。 */
     private String signature;
 
+    /** 签名密钥版本，轮换后按版本找回历史公钥。 */
+    private Integer signKeyVersion;
+
     /** 创建时间。 */
     private LocalDateTime createdAt;
 
