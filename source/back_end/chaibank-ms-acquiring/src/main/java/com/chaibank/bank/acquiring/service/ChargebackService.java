@@ -39,15 +39,6 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class ChargebackService {
 
-    /** 拒付原因码字典（卡组织常用项）。 */
-    private static final Map<String, String> REASONS = Map.of(
-            "13.1", "商品或服务未收到",
-            "13.2", "商品与描述不符",
-            "13.3", "未授权交易",
-            "13.6", "重复扣款",
-            "13.7", "交易已取消仍扣款",
-            "12.6", "重复处理");
-
     /** 收单行出账的业务类型。 */
     private static final String BIZ_CB_DEBIT = "CARD_CHARGEBACK_DEBIT";
 
@@ -55,6 +46,7 @@ public class ChargebackService {
     private final CardChargebackRepository chargebacks;
     private final BankAccountRepository accounts;
     private final CardService cards;
+    private final com.chaibank.acquiring.service.CardDictionaryService dictionary;
     private final com.chaibank.account.service.BankAccountService accountService;
     private final com.chaibank.account.mapper.BankAccountMapper accountMapper;
     private final com.chaibank.account.repository.BankTxnRepository txns;
@@ -91,9 +83,8 @@ public class ChargebackService {
         CardAuth auth = auths.findByAuthNo(dto.authNo())
                 .orElseThrow(() -> new BizException("原授权不存在：" + dto.authNo()));
         String code = dto.reasonCode() == null ? "" : dto.reasonCode().trim();
-        if (!REASONS.containsKey(code)) {
-            throw new BizException("不支持的拒付原因码：" + code);
-        }
+        // 原因码口径与答复时限都取字典，不再写死在代码里
+        com.chaibank.acquiring.entity.ChargebackReason reason = dictionary.requireReason(null, code);
         if (dto.amountMinor() > auth.getAmountMinor()) {
             throw new BizException("拒付金额不能超过原授权金额 " + auth.getAmountMinor() / 100.0);
         }
@@ -125,10 +116,10 @@ public class ChargebackService {
         cb.setOrgNo(auth.getOrgNo());
         cb.setReasonCode(code);
         cb.setReasonText(dto.reasonText() == null || dto.reasonText().isBlank()
-                ? REASONS.get(code) : dto.reasonText());
+                ? reason.getName() : dto.reasonText());
         cb.setStage("FIRST");
         cb.setStatus("INITIATED");
-        cb.setDueDate(LocalDate.now().plusDays(7));
+        cb.setDueDate(LocalDate.now().plusDays(reason.getDueDays() == null ? 7 : reason.getDueDays()));
         cb.setPayload(payload);
         cb.setMac(mac(payload));
         cb.setCreatedAt(LocalDateTime.now());
@@ -172,6 +163,11 @@ public class ChargebackService {
     public CardChargeback reject(String chargebackNo, String reason) {
         CardChargeback cb = require(chargebackNo);
         requireStage(cb, "INITIATED", "FIRST");
+        // 字典里标了不可申驳的（如重复处理），收单行只能接受
+        com.chaibank.acquiring.entity.ChargebackReason dict = dictionary.requireReason(null, cb.getReasonCode());
+        if (dict.getRepresentable() != null && dict.getRepresentable() == 0) {
+            throw new BizException("原因码 " + cb.getReasonCode() + "（" + dict.getName() + "）不允许申驳");
+        }
         cb.setStage("REPRESENTMENT");
         cb.setStatus("REJECTED");
         // 申驳意味着收单行不认，冻结资金先释放

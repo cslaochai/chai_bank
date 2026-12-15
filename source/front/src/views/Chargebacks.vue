@@ -7,24 +7,20 @@ import { money, time } from '@/lib/format'
 const rows = ref([])
 const loading = ref(false)
 const statusFilter = ref('')
+const reasons = ref([])
 
 const STAGE_TEXT = { FIRST: '首次拒付', REPRESENTMENT: '收单行申驳', ARBITRATION: '仲裁' }
 const STATUS_TEXT = { INITIATED: '待收单行答复', ACCEPTED: '拒付成立', REJECTED: '已申驳', ARBITRATED: '仲裁成立', CLOSED: '仲裁败诉' }
 const STATUS_TYPE = { INITIATED: 'warning', ACCEPTED: 'danger', REJECTED: 'info', ARBITRATED: 'success', CLOSED: 'info' }
-const REASONS = [
-  { code: '13.1', label: '商品或服务未收到' },
-  { code: '13.2', label: '商品与描述不符' },
-  { code: '13.3', label: '未授权交易' },
-  { code: '13.6', label: '重复扣款' },
-  { code: '13.7', label: '交易已取消仍扣款' },
-  { code: '12.6', label: '重复处理' }
-]
 
 const form = reactive({ open: false, authNo: '', amountYuan: '100', reasonCode: '13.3', reasonText: '' })
 
 const visible = computed(() =>
   statusFilter.value ? rows.value.filter(r => r.status === statusFilter.value) : rows.value
 )
+
+/** 当前选中原因码的答复时限，给发卡行看还剩几天。 */
+const selectedReason = computed(() => reasons.value.find(r => r.code === form.reasonCode))
 
 async function load() {
   loading.value = true
@@ -85,10 +81,16 @@ async function arbitrate(row) {
 }
 
 function reasonText(code) {
-  return (REASONS.find(r => r.code === code) || {}).label || code
+  return (reasons.value.find(r => r.code === code) || {}).name || code
 }
 
-onMounted(load)
+onMounted(async () => {
+  await load()
+  reasons.value = await portalApi.chargebackReasons()
+  if (!reasons.value.some(r => r.code === form.reasonCode)) {
+    form.reasonCode = reasons.value[0]?.code || ''
+  }
+})
 </script>
 
 <template>
@@ -155,9 +157,17 @@ onMounted(load)
           <el-input v-model="form.amountYuan" placeholder="元，例如 100" />
         </el-form-item>
         <el-form-item label="原因码">
-          <el-select v-model="form.reasonCode" style="width: 100%">
-            <el-option v-for="r in REASONS" :key="r.code" :label="`${r.code} ${r.label}`" :value="r.code" />
+          <el-select v-model="form.reasonCode" filterable style="width: 100%">
+            <el-option
+              v-for="r in reasons"
+              :key="r.brand + r.code"
+              :label="`${r.brand} ${r.code} ${r.name}`"
+              :value="r.code"
+            />
           </el-select>
+          <div v-if="selectedReason" class="muted" style="font-size: 12px; margin-top: 4px">
+            答复时限 {{ selectedReason.dueDays }} 天 · {{ selectedReason.representable ? '收单行可申驳' : '不可申驳' }}
+          </div>
         </el-form-item>
         <el-form-item label="补充说明">
           <el-input v-model="form.reasonText" type="textarea" :rows="2" placeholder="选填" />

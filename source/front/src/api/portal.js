@@ -106,5 +106,14 @@ export default {
   resolveTicket: (no, resolution) => request.post(`/tickets/${no}/resolve`, null, { params: { resolution } }),
   closeTicket: no => request.post(`/tickets/${no}/close`),
   overdueTickets: () => request.get('/tickets/overdue'),
-  slaScan: () => request.post('/tickets/sla/scan')
+  slaScan: () => request.post('/tickets/sla/scan'),
+  /** 卡组织字典。 */
+  isoFields: scope => request.get('/bank/network/fields', { params: { scope } }),
+  isoFieldSummary: () => request.get('/bank/network/fields/summary'),
+  chargebackReasons: brand => request.get('/bank/cards/chargebacks/reasons', { params: { brand } }),
+  /** 多币种清算汇总。 */
+  currencyReport: bizDate => request.get('/bank/clearing/report/currencies', { params: { bizDate } }),
+  /** 差错冲正。 */
+  reverseTxn: (txnNo, reason) =>
+    request.post(`/portal/txns/${txnNo}/reverse`, null, { params: { reason } })
 }

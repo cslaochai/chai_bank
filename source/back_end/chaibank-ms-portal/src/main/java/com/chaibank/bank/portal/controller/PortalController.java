@@ -78,6 +78,20 @@ public class PortalController {
         return ApiResult.ok(ledger.postPending(limit));
     }
 
+    /**
+     * 差错冲正：按原流水生成反向红字流水，记账域随后补红字分录。
+     *
+     * @param txnNo  原流水号
+     * @param reason 冲正原因
+     * @return 冲正流水
+     */
+    @PostMapping("/txns/{txnNo}/reverse")
+    public ApiResult<com.chaibank.account.entity.BankTxn> reverseTxn(
+            @PathVariable String txnNo,
+            @RequestParam(required = false) String reason) {
+        return ApiResult.ok(accounts.reverse(txnNo, reason));
+    }
+
     /** 日终对账文件列表。 */
     @GetMapping("/recon-files")
     public ApiResult<List<com.chaibank.statement.entity.BankReconFile>> reconFiles(

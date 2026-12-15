@@ -23,9 +23,30 @@ import java.util.Map;
 public class NetworkController {
 
     private final NetworkService service;
+    private final com.chaibank.acquiring.service.CardDictionaryService dictionary;
 
-    public NetworkController(NetworkService service) {
+    public NetworkController(NetworkService service,
+                             com.chaibank.acquiring.service.CardDictionaryService dictionary) {
         this.service = service;
+        this.dictionary = dictionary;
+    }
+
+    /**
+     * ISO 8583 域字典。
+     *
+     * @param scope 场景 AUTH / SETTLE / NETMGMT，可空返回全量
+     * @return 域定义
+     */
+    @GetMapping("/fields")
+    public ApiResult<List<com.chaibank.acquiring.entity.Iso8583Field>> fields(
+            @RequestParam(required = false) String scope) {
+        return ApiResult.ok(dictionary.isoFields(scope));
+    }
+
+    /** 域字典汇总：总数、必填数、按类型计数。 */
+    @GetMapping("/fields/summary")
+    public ApiResult<Map<String, Object>> fieldSummary() {
+        return ApiResult.ok(dictionary.isoFieldSummary());
     }
 
     /**

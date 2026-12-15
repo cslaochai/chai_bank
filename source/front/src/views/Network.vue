@@ -21,6 +21,16 @@ const settleForm = reactive({ orgNo: '', currency: 'CNY' })
 const settleFiles = ref([])
 const fileView = reactive({ open: false, title: '', content: '', checksum: '' })
 
+/** 8583 域字典：组包与解析的唯一口径，改表即改行为。 */
+const fieldScope = ref('')
+const fields = ref([])
+const fieldSummary = ref(null)
+
+async function loadFields() {
+  fields.value = await portalApi.isoFields(fieldScope.value || undefined)
+  fieldSummary.value = await portalApi.isoFieldSummary()
+}
+
 async function runEcho() {
   echo.loading = true
   try {
@@ -91,6 +101,7 @@ onMounted(async () => {
   orgs.value = await portalApi.orgs()
   settleForm.orgNo = orgs.value[0]?.orgNo || 'CHB-CN'
   await loadSettleFiles()
+  await loadFields()
 })
 </script>
 
@@ -198,6 +209,38 @@ onMounted(async () => {
             <el-button link type="primary" @click="viewFile(row)">全文</el-button>
           </template>
         </el-table-column>
+      </el-table>
+    </div>
+
+    <div class="card">
+      <div class="row">
+        <div class="sub" style="flex: 1">
+          ISO 8583 域字典
+          <span v-if="fieldSummary">
+            · 共 {{ fieldSummary.total }} 个域，其中必填 {{ fieldSummary.required }} 个，最大域号 {{ fieldSummary.maxFieldNo }}
+          </span>
+        </div>
+        <el-select v-model="fieldScope" clearable placeholder="全部场景" style="width: 150px" @change="loadFields">
+          <el-option label="授权 AUTH" value="AUTH" />
+          <el-option label="清算 SETTLE" value="SETTLE" />
+          <el-option label="网管 NETMGMT" value="NETMGMT" />
+        </el-select>
+      </div>
+
+      <el-table :data="fields" size="small" max-height="360" style="margin-top: 8px">
+        <el-table-column prop="fieldNo" label="域号" width="70" />
+        <el-table-column prop="fieldName" label="名称" width="180" show-overflow-tooltip />
+        <el-table-column prop="dataType" label="类型" width="100" />
+        <el-table-column prop="maxLen" label="最大长度" width="90" />
+        <el-table-column prop="formatDesc" label="格式" width="130" />
+        <el-table-column prop="usageScope" label="场景" width="100" />
+        <el-table-column label="必填" width="70">
+          <template #default="{ row }">
+            <el-tag v-if="row.requiredFlag" type="danger" size="small">必填</el-tag>
+            <span v-else class="muted">-</span>
+          </template>
+        </el-table-column>
+        <el-table-column prop="remark" label="说明" min-width="200" show-overflow-tooltip />
       </el-table>
     </div>
 

@@ -66,6 +66,12 @@ async function loadSigningKey() {
   signingKey.value = await portalApi.clearingSigningKey()
 }
 
+/** 多币种集中清算汇总：按币种看当日已清算 / 处理中 / 拒绝。 */
+const currencyRows = ref([])
+async function loadCurrencyReport() {
+  currencyRows.value = await portalApi.currencyReport()
+}
+
 /** 关场。 */
 async function closeSession(row) {
   await ElMessageBox.confirm(
@@ -223,6 +229,7 @@ onMounted(async () => {
   await loadMessages()
   await loadSessions()
   await loadSigningKey()
+  await loadCurrencyReport()
   await loadBatches()
   if (batches.value.length) {
     await selectBatch(batches.value[0].batchNo)
@@ -283,6 +290,39 @@ onMounted(async () => {
         <el-button link type="primary" @click="copy(signingKey.publicKey)">复制公钥</el-button>
         <el-button link type="warning" @click="rotateKey">轮换密钥</el-button>
       </div>
+    </div>
+
+    <div class="card">
+      <div class="row">
+        <div class="card-title" style="margin: 0">多币种集中清算（当日）</div>
+        <div class="spacer" />
+        <el-button link type="primary" @click="loadCurrencyReport">刷新</el-button>
+      </div>
+      <el-table :data="currencyRows" size="small" empty-text="当日没有 pacs.008 报文">
+        <el-table-column prop="currency" label="币种" width="90" />
+        <el-table-column prop="total" label="报文笔数" width="100" align="right" />
+        <el-table-column label="报文金额" width="180" align="right">
+          <template #default="{ row }">{{ money(row.totalMinor, row.currency) }}</template>
+        </el-table-column>
+        <el-table-column label="已清算" width="220" align="right">
+          <template #default="{ row }">
+            <span class="money-in">{{ row.cleared }} 笔 / {{ money(row.clearedMinor, row.currency) }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="处理中" width="220" align="right">
+          <template #default="{ row }">{{ row.pending }} 笔 / {{ money(row.pendingMinor, row.currency) }}</template>
+        </el-table-column>
+        <el-table-column label="已拒绝" width="220" align="right">
+          <template #default="{ row }">
+            <span class="money-out">{{ row.rejected }} 笔 / {{ money(row.rejectedMinor, row.currency) }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="净头寸（已清算）" min-width="180" align="right">
+          <template #default="{ row }">
+            <span class="money">{{ money(row.clearedMinor - row.rejectedMinor, row.currency) }}</span>
+          </template>
+        </el-table-column>
+      </el-table>
     </div>
 
     <div class="card">

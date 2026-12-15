@@ -80,6 +80,55 @@ public class ClearingMessageService {
         return messages.latest(Math.min(Math.max(limit, 1), 200));
     }
 
+    /**
+     * 多币种集中清算汇总：按币种把当日报文拆成已清算 / 处理中 / 拒绝三档。
+     *
+     * <p>一个法人可能同时跑人民币和美元两条腿，报表按币种分开算，不做折算——折算要汇率，
+     * 汇率口径各省一套，那是财务的事。净头寸只对 ACSC 报文求和，代表当日真正要结的钱。
+     *
+     * @param bizDate 清算日，空取当天
+     * @return 按币种汇总的行
+     */
+    public List<java.util.Map<String, Object>> currencyReport(java.time.LocalDate bizDate) {
+        java.time.LocalDate day = bizDate == null ? java.time.LocalDate.now() : bizDate;
+        List<BankClearingMessage> rows = messages.listByBizDate(day);
+        java.util.Map<String, java.util.Map<String, Object>> buckets = new java.util.LinkedHashMap<>();
+        for (BankClearingMessage m : rows) {
+            if (!"pacs.008".equals(m.getMsgType())) {
+                continue;
+            }
+            String cur = m.getCurrency() == null ? "CNY" : m.getCurrency();
+            java.util.Map<String, Object> b = buckets.computeIfAbsent(cur, k -> {
+                java.util.Map<String, Object> x = new java.util.LinkedHashMap<>();
+                x.put("currency", k);
+                x.put("total", 0);
+                x.put("totalMinor", 0L);
+                x.put("cleared", 0);
+                x.put("clearedMinor", 0L);
+                x.put("pending", 0);
+                x.put("pendingMinor", 0L);
+                x.put("rejected", 0);
+                x.put("rejectedMinor", 0L);
+                return x;
+            });
+            String st = m.getStatus();
+            long amt = m.getAmountMinor() == null ? 0L : m.getAmountMinor();
+            b.put("total", (int) b.get("total") + 1);
+            b.put("totalMinor", (long) b.get("totalMinor") + amt);
+            if ("ACSC".equals(st)) {
+                b.put("cleared", (int) b.get("cleared") + 1);
+                b.put("clearedMinor", (long) b.get("clearedMinor") + amt);
+            } else if ("RJCT".equals(st)) {
+                b.put("rejected", (int) b.get("rejected") + 1);
+                b.put("rejectedMinor", (long) b.get("rejectedMinor") + amt);
+            } else {
+                b.put("pending", (int) b.get("pending") + 1);
+                b.put("pendingMinor", (long) b.get("pendingMinor") + amt);
+            }
+        }
+        return new java.util.ArrayList<>(buckets.values());
+    }
+
     /** 报文详情（含全文）。 */
     public BankClearingMessage require(String msgId) {
         return messages.findByMsgId(msgId).orElseThrow(() -> new BizException("报文不存在：" + msgId));

@@ -44,6 +44,11 @@ public class BankTxnRepository extends ServiceImpl<BankTxnMapper, BankTxn> {
         return last == null ? 0L : last.getBalanceAfterMinor();
     }
 
+    /** 按流水号取。 */
+    public BankTxn findByTxnNo(String txnNo) {
+        return getOne(Wrappers.<BankTxn>lambdaQuery().eq(BankTxn::getTxnNo, txnNo));
+    }
+
     /** 是否已有同账号、同业务类型、同关联号的流水，用于入账幂等。 */
     public boolean existsByRef(String accountNo, String bizType, String refNo) {
         return count(Wrappers.<BankTxn>lambdaQuery()

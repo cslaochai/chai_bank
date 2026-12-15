@@ -1,5 +1,6 @@
 <script setup>
 import { onMounted, reactive, ref } from 'vue'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import portalApi from '@/api/portal'
 import { accountTypeText, amount, bizTypeText, money, time } from '@/lib/format'
 import { loadOrgs, orgName, orgState } from '@/lib/orgs'
@@ -58,6 +59,19 @@ onMounted(async () => {
 async function switchOrg(v) {
   orgFilter.value = v
   page.page = 1
+  await loadAccounts()
+  await loadTxns()
+}
+
+/** 差错冲正：生成反向红字流水，原流水留着不动。 */
+async function reverse(row) {
+  const { value } = await ElMessageBox.prompt(
+    `${bizTypeText(row.bizType)} ${amount(row.amountMinor)} 将按反向红字冲回，冲正后不可撤销`,
+    '差错冲正',
+    { confirmButtonText: '确认冲正', cancelButtonText: '取消', inputValue: '清算差错调整' }
+  )
+  const rev = await portalApi.reverseTxn(row.txnNo, value)
+  ElMessage.success(`已冲正，红字流水 ${rev.txnNo}，账户余额 ${amount(rev.balanceAfterMinor)}`)
   await loadAccounts()
   await loadTxns()
 }
@@ -139,6 +153,12 @@ async function switchOrg(v) {
         <el-table-column prop="counterpartyAccount" label="对方账号" min-width="150" />
         <el-table-column prop="refNo" label="关联业务号" min-width="170" show-overflow-tooltip />
         <el-table-column prop="remark" label="摘要" min-width="120" show-overflow-tooltip />
+        <el-table-column label="操作" width="80" fixed="right">
+          <template #default="{ row }">
+            <el-button v-if="row.bizType !== 'REVERSAL'" link type="danger" @click="reverse(row)">冲正</el-button>
+            <span v-else class="muted">红字</span>
+          </template>
+        </el-table-column>
       </el-table>
 
       <div class="row mt-3">

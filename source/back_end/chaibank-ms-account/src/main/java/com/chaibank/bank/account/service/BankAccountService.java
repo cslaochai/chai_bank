@@ -112,4 +112,52 @@ public class BankAccountService {
     public long countOfDay(String accountNo, LocalDate date) {
         return txnMapper.countOfDay(accountNo, date.toString());
     }
+
+    /** 冲正业务类型，红字流水的 bizType 固定为它。 */
+    public static final String BIZ_REVERSAL = "REVERSAL";
+
+    /**
+     * 差错冲正：按原流水生成一笔反向红字流水，原流水不动，记账域补红字分录。
+     *
+     * <p>冲正只有一次机会：同一笔原流水不能重复冲，冲正流水本身也不能再被冲。
+     * 入账类流水冲正即扣回余额，允许账户出现负余额（内部账在差错场景下可短暂垫付）。
+     *
+     * @param txnNo  原流水号
+     * @param reason 冲正原因
+     * @return 冲正流水
+     */
+    @Transactional
+    public BankTxn reverse(String txnNo, String reason) {
+        BankTxn ori = txns.findByTxnNo(txnNo);
+        if (ori == null) {
+            throw new BizException("流水不存在：" + txnNo);
+        }
+        if (BIZ_REVERSAL.equals(ori.getBizType())) {
+            throw new BizException("冲正流水不能再冲正：" + txnNo);
+        }
+        if (txns.existsByRef(ori.getAccountNo(), BIZ_REVERSAL, txnNo)) {
+            throw new BizException("该流水已冲正：" + txnNo);
+        }
+        boolean wasCredit = Enums.Direction.CREDIT.name().equals(ori.getDirection());
+        long delta = wasCredit ? -ori.getAmountMinor() : ori.getAmountMinor();
+        accountMapper.addBalance(ori.getAccountNo(), delta);
+        BankAccount after = require(ori.getAccountNo());
+
+        BankTxn rev = new BankTxn();
+        rev.setTxnNo(IdGen.next("BTX"));
+        rev.setAccountNo(ori.getAccountNo());
+        rev.setDirection(wasCredit ? Enums.Direction.DEBIT.name() : Enums.Direction.CREDIT.name());
+        rev.setAmountMinor(ori.getAmountMinor());
+        rev.setBalanceAfterMinor(after.getBalanceMinor());
+        rev.setCurrency(ori.getCurrency());
+        rev.setBizType(BIZ_REVERSAL);
+        rev.setCounterpartyName(ori.getCounterpartyName());
+        rev.setRefNo(txnNo);
+        rev.setRemark("冲正 " + ori.getBizType() + "：" + (reason == null || reason.isBlank() ? "差错调整" : reason));
+        rev.setOccurredAt(LocalDateTime.now());
+        rev.setCreatedAt(LocalDateTime.now());
+        txns.save(rev);
+        log.info("冲正完成 原流水={} 冲正流水={} 金额={}", txnNo, rev.getTxnNo(), ori.getAmountMinor());
+        return rev;
+    }
 }

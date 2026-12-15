@@ -110,6 +110,18 @@ public class ClearingController {
         return ApiResult.ok(clearing.latest(limit));
     }
 
+    /**
+     * 多币种集中清算汇总。
+     *
+     * @param bizDate 清算日 yyyy-MM-dd，空取当天
+     * @return 按币种的笔数与金额（分）
+     */
+    @GetMapping("/report/currencies")
+    public ApiResult<java.util.List<java.util.Map<String, Object>>> currencyReport(
+            @RequestParam(required = false) @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate bizDate) {
+        return ApiResult.ok(clearing.currencyReport(bizDate));
+    }
+
     /** 报文详情。 */
     @GetMapping("/messages/{msgId}")
     public ApiResult<BankClearingMessage> detail(@PathVariable String msgId) {

@@ -25,9 +25,24 @@ import java.util.List;
 public class ChargebackController {
 
     private final ChargebackService service;
+    private final com.chaibank.acquiring.service.CardDictionaryService dictionary;
 
-    public ChargebackController(ChargebackService service) {
+    public ChargebackController(ChargebackService service,
+                                com.chaibank.acquiring.service.CardDictionaryService dictionary) {
         this.service = service;
+        this.dictionary = dictionary;
+    }
+
+    /**
+     * 拒付原因码字典。
+     *
+     * @param brand 卡品牌 UNIONPAY / VISA，可空
+     * @return 原因码、原因名、答复时限、是否可申驳
+     */
+    @GetMapping("/reasons")
+    public ApiResult<List<com.chaibank.acquiring.entity.ChargebackReason>> reasons(
+            @RequestParam(required = false) String brand) {
+        return ApiResult.ok(dictionary.chargebackReasons(brand));
     }
 
     /**
