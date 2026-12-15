@@ -232,6 +232,10 @@ export default {
   loanRepay: (no, params) => request.post(`/bank/loans/${no}/repay`, null, { params }),
   loanBackdate: (no, days) => request.post(`/bank/loans/${no}/backdate`, null, { params: { days } }),
   loanOverdue: () => request.post('/bank/loans/overdue'),
+  /** 还款计划，method 不传按借据上的方式。 */
+  loanSchedule: (no, method) => request.get(`/bank/loans/${no}/schedule`, { params: { method } }),
+  /** 还款计划试算。 */
+  loanScheduleSimulate: params => request.get('/bank/loans/schedule/simulate', { params }),
   loanSummary: () => request.get('/bank/loans/summary')
 }
 

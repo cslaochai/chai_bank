@@ -2,7 +2,7 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import portalApi from '@/api/portal'
-import { useDicts, dictText } from '@/lib/dict'
+import { useDicts, dictText, dictOptions } from '@/lib/dict'
 import { money, time } from '@/lib/format'
 
 const dicts = useDicts()
@@ -210,6 +210,48 @@ function refreshEstimates() {
     )
   })
 }
+
+/* ---------- 还款计划 ---------- */
+/** 还款方式走字典，字典未到之前用本地兜底，避免下拉是空的。 */
+const repayMethods = computed(() => {
+  const items = dictOptions(dicts, 'RepayMethod')
+  if (items.length) return items
+  return [
+    { code: 'EQUAL_INSTALLMENT', label: '等额本息' },
+    { code: 'EQUAL_PRINCIPAL', label: '等额本金' },
+    { code: 'INTEREST_ONLY', label: '按月付息到期还本' }
+  ]
+})
+const plan = reactive({ visible: false, loanNo: '', method: 'EQUAL_INSTALLMENT', loading: false, data: null })
+
+async function openPlan(row) {
+  plan.loanNo = row.loanNo
+  plan.method = row.repayMethod || 'EQUAL_INSTALLMENT'
+  plan.visible = true
+  plan.data = null
+  await loadPlan()
+}
+
+async function loadPlan() {
+  plan.loading = true
+  try {
+    plan.data = await portalApi.loanSchedule(plan.loanNo, plan.method)
+  } finally {
+    plan.loading = false
+  }
+}
+
+function planRowTag(row) {
+  if (row.paid) return 'info'
+  if (row.overdue) return 'danger'
+  return 'success'
+}
+
+function planRowText(row) {
+  if (row.paid) return '已结清'
+  if (row.overdue) return '已逾期'
+  return '待还'
+}
 </script>
 
 <template>
@@ -391,8 +433,9 @@ function refreshEstimates() {
             <span :class="row.repaidAt ? '' : 'hint'">{{ row.repaidAt ? time(row.repaidAt) : '-' }}</span>
           </template>
         </el-table-column>
-        <el-table-column label="操作" width="150" fixed="right">
+        <el-table-column label="操作" width="215" fixed="right">
           <template #default="{ row }">
+            <el-button link type="primary" size="small" @click="openPlan(row)">还款计划</el-button>
             <template v-if="row.status !== 'REPAID'">
               <el-button link type="primary" size="small" @click="repay(row)">结清</el-button>
               <el-button link size="small" @click="backdate(row)">回拨 30 天</el-button>
@@ -402,5 +445,43 @@ function refreshEstimates() {
         </el-table-column>
       </el-table>
     </div>
+
+    <el-drawer v-model="plan.visible" title="还款计划" size="820px">
+      <div class="row" style="margin-bottom: 12px">
+        <el-select v-model="plan.method" style="width: 190px" @change="loadPlan">
+          <el-option v-for="m in repayMethods" :key="m.code" :label="m.label" :value="m.code" />
+        </el-select>
+        <span class="hint">{{ plan.loanNo }} · 换方式可试算，实际扣款仍按借据上的方式</span>
+      </div>
+      <div v-if="plan.data" class="plan-sum">
+        <span>本金 <b>{{ money(plan.data.principalMinor) }}</b></span>
+        <span>年化 <b>{{ Number(plan.data.annualRate).toFixed(2) }}%</b></span>
+        <span>期数 <b>{{ plan.data.termMonths }}</b></span>
+        <span>利息合计 <b>{{ money(plan.data.totalInterestMinor) }}</b></span>
+        <span>本息合计 <b>{{ money(plan.data.totalRepayMinor) }}</b></span>
+        <span>已结清 <b>{{ plan.data.paidPeriods }} / {{ plan.data.termMonths }}</b> 期</span>
+      </div>
+      <el-table v-loading="plan.loading" :data="plan.data ? plan.data.installments : []" size="small" max-height="520">
+        <el-table-column prop="period" label="期次" width="60" align="right" />
+        <el-table-column prop="dueDate" label="应还日" width="110" />
+        <el-table-column label="应还本金" width="120" align="right">
+          <template #default="{ row }">{{ money(row.principalMinor) }}</template>
+        </el-table-column>
+        <el-table-column label="应还利息" width="110" align="right">
+          <template #default="{ row }">{{ money(row.interestMinor) }}</template>
+        </el-table-column>
+        <el-table-column label="应还合计" width="120" align="right">
+          <template #default="{ row }">{{ money(row.totalMinor) }}</template>
+        </el-table-column>
+        <el-table-column label="剩余本金" width="130" align="right">
+          <template #default="{ row }">{{ money(row.remainPrincipalMinor) }}</template>
+        </el-table-column>
+        <el-table-column label="状态" width="90">
+          <template #default="{ row }">
+            <el-tag size="small" :type="planRowTag(row)">{{ planRowText(row) }}</el-tag>
+          </template>
+        </el-table-column>
+      </el-table>
+    </el-drawer>
   </div>
 </template>

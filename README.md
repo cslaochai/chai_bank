@@ -37,7 +37,7 @@ chai_bank 是一套银行端模拟系统，独立部署（端口 8096，独立�
 |---|---|
 | 后端 | 8 个 Maven 模块，单一可部署单元 |
 | 管理端 | 22 个页面 + 登录：总览、客户管理、账户与流水、转账与复核、批量代发、操作员与权限、冻结与止付、结售汇、定期存款、授信与贷款、活期计息、出款、对账单、记账分录、卡授权监控、卡片管理、网络与清算、跨境清算、拒付处理、运营与日终、监管报送、接口密钥 |
-| 数据库 | MySQL 8，48 张表 / 31 个建表脚本，主键统一雪花号 |
+| 数据库 | MySQL 8，48 张表 / 32 个建表脚本，主键统一雪花号 |
 | 接口 | 网银面 `/api/portal/**`（Bearer 令牌）、机机面 `/api/bank/**`（合作方签名验签） |
 | 存量数据 | 2 家法人、6 个账户、6 家清算成员、1382 条记账分录、86 笔卡授权 |
 
@@ -178,10 +178,10 @@ chai_bank/
 │   │   └── chaibank-web/        启动模块，端口 8096
 │   └── front/                   Vue 3 网银端，端口 5179
 └── docs/
-    ├── 01-初始化DDL/            31 个脚本，48 张表
-    ├── 02-接口清单.md           六十四章，含报文、清算文件、卡片、运营、转账、代发、操作员权限、登录角色、结售汇、定期存款、授信贷款、待办聚合、客户主档、对客开户、活期计息、业务回单、金额大写与对账单打印
+    ├── 01-初始化DDL/            32 个脚本，48 张表
+    ├── 02-接口清单.md           六十五章，含报文、清算文件、卡片、运营、转账、代发、操作员权限、登录角色、结售汇、定期存款、授信贷款、待办聚合、客户主档、对客开户、活期计息、业务回单、金额大写、对账单打印与还款计划
     ├── 03-三本账对接.md         平台账 / 通道账 / 银行账怎么对上
-    ├── 03-验收脚本/             clearing-smoke / chargeback-smoke / ops-card-smoke / session-sign-sla-smoke / compliance-key-smoke / aml-delivery-export / dictionary-reversal-report / transfer-approval-smoke / batch-payment-smoke / operator-permission-smoke / freeze-smoke / login-role-smoke / fx-smoke / loan-smoke / time-deposit-smoke / todos-smoke / constant-dict-8583-smoke / customer-smoke / account-open-smoke / interest-smoke / receipt-smoke / statement-print-smoke
+    ├── 03-验收脚本/             clearing-smoke / chargeback-smoke / ops-card-smoke / session-sign-sla-smoke / compliance-key-smoke / aml-delivery-export / dictionary-reversal-report / transfer-approval-smoke / batch-payment-smoke / operator-permission-smoke / freeze-smoke / login-role-smoke / fx-smoke / loan-smoke / time-deposit-smoke / todos-smoke / constant-dict-8583-smoke / customer-smoke / account-open-smoke / interest-smoke / receipt-smoke / statement-print-smoke / loan-schedule-smoke
     └── shots/                   页面截图
 **定期存款**：本金从活期户转到定期，开立时锁定当时利率，到期按锁定利率结息、未到期按活期利率按实际天数算；到期不自动回活期，状态转「已到期」等客户来取，约定了自动转存的利息当期入活期、本金续存并生成新存单。本金与利息分两条流水入账，账户流水上能分清哪笔是本金、哪笔是息。外币户、低于起存额、没有该期限产品、可用不足、重复支取全在入口拦下。`time-deposit-smoke.ps1` 35 项覆盖利率档、开立扣款、利息公式、提前支取、到期支取、自动转存与回拨校验。
 **授信与贷款**：额度一次开立、多次提款，提款占用额度并把资金打进客户活期户，还款释放额度；利息按放款日到还款日的实际天数算（一年 365 天），本金与利息分两条流水留痕。冻结额度、额度过期、可用不足、期限越界、币种不符、重复结清都在入口拦下；有在贷借据时不允许关闭授信。到期未还的借据由定时任务每小时扫一遍转「逾期」，页面上也能手点触发。`loan-smoke.ps1` 36 项覆盖开立、放款入账、额度占用与释放、五类提款异常、冻结拦截、回拨造逾期、本息一次扣清与重复结清拦截。
@@ -267,3 +267,5 @@ pwsh -NoProfile -File docs\03-验收脚本\clearing-smoke.ps1
 **业务回单**：账户页面点流水行的「回单」，后端按流水号渲一页 HTML，行名按法人分境内境外，正文带金额小写与人民币大写、对方信息、记账后余额、打印时间与验真码，样式里带 `@media print`，浏览器直接打印成 A4 单页。回单只读取流水与账户快照，不写库，同一笔重复打印除打印时间外一致。金额大写与试算接口 `/api/bank/meta/money-text` 共用一份实现，节间补零按财务规范（上一节带尾零或本节不足四位补「零」）。`receipt-smoke.ps1` 36 项覆盖十四组大写口径、回单字段完整性、方向与小写符号一致、大写与试算对拍、不存在的流水报错、负数与万亿级边界、重复打印稳定。
 
 **对账单打印**：对账单页面点「打印」，后端按当日流水渲一页 A4 横向对账单，表头给户名、账号、币种、对账日、笔数与状态，金额区给期初、收入合计、支出合计、期末余额（含大写），正文是逐笔明细，末尾带制单与打印时间。打印时按当日流水重算四项金额，保证「期初 + 收入 − 支出 = 期末」与明细自洽；若与单头快照不一致，页面顶部提示该单生成后账户又有交易，可回列表按同一日期重新生成固化。空日显示「当日无交易」。`statement-print-smoke.ps1` 36 项覆盖页面字段、四项金额与单头对账、明细行数与笔数一致、过期提示与笔数递增、空日与不存在拦截、CSV 回归。
+
+**还款计划**：授信与贷款页的借据行点「还款计划」，抽屉按借据本金、年化、期数摊出每期应还本金利息，可切换等额本息、等额本金、按月付息到期还本三种方式试算。期数与还款方式落在 `bank_loan.repay_method` / `term_months`，放款时按期限天数折算月数。口径：月利率 = 年化 ÷ 12 ÷ 100，利息按剩余本金逐期计，末期把尾差并进本金，各期本金合计正好等于本金；已结清的期按累计已还本金推断，过应还日未结清的标逾期。计划是纯计算，不落库、不写流水。`loan-schedule-smoke.ps1` 41 项覆盖三种方式摊法、合计自洽、末期归零、应还日递增、状态标记、试算接口与六类参数校验。

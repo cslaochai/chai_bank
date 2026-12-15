@@ -37,6 +37,12 @@ public class BankLoan {
     /** 执行年化利率。 */
     private BigDecimal annualRate;
 
+    /** 还款方式，见 Enums.RepayMethod。 */
+    private String repayMethod;
+
+    /** 期限（月），还款计划按期摊。 */
+    private Integer termMonths;
+
     /** 放款日。 */
     private LocalDate drawdownDate;
 

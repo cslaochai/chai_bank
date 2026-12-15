@@ -215,6 +215,8 @@ public class LoanService {
         loan.setAccountNo(account.getAccountNo());
         loan.setAmountMinor(amount);
         loan.setAnnualRate(c.getAnnualRate());
+        loan.setRepayMethod(Enums.RepayMethod.EQUAL_INSTALLMENT.name());
+        loan.setTermMonths(Math.max(1, Math.round(days / 30f)));
         loan.setDrawdownDate(today);
         loan.setDueDate(today.plusDays(days));
         loan.setRepaidMinor(0L);

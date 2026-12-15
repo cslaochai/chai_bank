@@ -936,6 +936,24 @@ public final class Enums {
         }
     }
 
+    /** 还款方式。 */
+    public enum RepayMethod {
+        EQUAL_INSTALLMENT("等额本息"),
+        EQUAL_PRINCIPAL("等额本金"),
+        INTEREST_ONLY("按月付息到期还本");
+
+        private final String label;
+
+        RepayMethod(String label) {
+            this.label = label;
+        }
+
+        /** 中文名。 */
+        public String label() {
+            return label;
+        }
+    }
+
     /** 贷款借据状态。 */
     public enum LoanStatus {
         ACTIVE("在贷"),

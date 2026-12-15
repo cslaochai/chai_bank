@@ -2,9 +2,11 @@ package com.chaibank.portal.controller;
 
 import com.chaibank.common.ApiResult;
 import com.chaibank.loan.dto.LoanDTO;
+import com.chaibank.loan.dto.RepaymentPlanDTO;
 import com.chaibank.loan.entity.BankCredit;
 import com.chaibank.loan.entity.BankLoan;
 import com.chaibank.loan.service.LoanService;
+import com.chaibank.loan.service.RepaymentPlanService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -14,6 +16,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 
@@ -24,6 +28,7 @@ import java.util.Map;
 public class LoanController {
 
     private final LoanService loanService;
+    private final RepaymentPlanService repaymentPlanService;
 
     /** 授信列表。 */
     @GetMapping("/credits")
@@ -59,6 +64,24 @@ public class LoanController {
     @PostMapping("/loans")
     public ApiResult<BankLoan> drawdown(@RequestBody LoanDTO dto) {
         return ApiResult.ok(loanService.drawdown(dto));
+    }
+
+    /** 还款计划，method 传空按借据上的还款方式。 */
+    @GetMapping("/loans/{loanNo}/schedule")
+    public ApiResult<RepaymentPlanDTO> schedule(@PathVariable String loanNo,
+                                                @RequestParam(required = false) String method) {
+        return ApiResult.ok(repaymentPlanService.plan(loanNo, method));
+    }
+
+    /** 还款计划试算，不落库。 */
+    @GetMapping("/loans/schedule/simulate")
+    public ApiResult<RepaymentPlanDTO> simulate(@RequestParam String method,
+                                                @RequestParam long principalMinor,
+                                                @RequestParam BigDecimal annualRate,
+                                                @RequestParam int termMonths,
+                                                @RequestParam(required = false) String drawdownDate) {
+        LocalDate start = drawdownDate == null || drawdownDate.isBlank() ? LocalDate.now() : LocalDate.parse(drawdownDate);
+        return ApiResult.ok(repaymentPlanService.simulate(method, principalMinor, annualRate, termMonths, start));
     }
 
     /** 还款结清。 */
