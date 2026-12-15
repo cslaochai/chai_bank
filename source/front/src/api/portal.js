@@ -230,6 +230,8 @@ export default {
   /** 对客开户与关户。 */
   customerAccounts: no => request.get(`/bank/customers/${no}/accounts`),
   openAccount: body => request.post('/bank/accounts', body),
+  /** 内部户开户：备付金、资金池、营运户、商户结算户。 */
+  openInternalAccount: body => request.post('/bank/accounts/internal', body),
   closeAccount: (no, reason) =>
     request.post(`/bank/accounts/${no}/close`, null, { params: { reason } }),
 

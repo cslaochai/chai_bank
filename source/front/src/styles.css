@@ -341,3 +341,11 @@ body {
   display: flex;
   gap: 8px;
 }
+
+/* 表单弹框：字段多时在框内滚动，label 一律单行不换行 */
+.form-dialog .el-dialog__body {
+  max-height: 62vh;
+  overflow-y: auto;
+  padding-top: 6px;
+}
+.el-form-item__label { white-space: nowrap; }

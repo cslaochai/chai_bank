@@ -1,9 +1,9 @@
 <script setup>
-import { onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import portalApi from '@/api/portal'
 import { useDicts, dictText } from '@/lib/dict'
-import { money, time } from '@/lib/format'
+import { money } from '@/lib/format'
 
 const dicts = useDicts()
 
@@ -13,9 +13,16 @@ const loading = ref(false)
 const filter = reactive({ keyword: '', type: '', status: '' })
 const drawer = ref(false)
 const detail = ref(null)
+
+/* ---------- 建档与维护弹框 ---------- */
+
 const editing = ref('')
+const formVisible = ref(false)
+const saving = ref(false)
 
 const form = reactive(blank())
+
+const dialogTitle = computed(() => (editing.value ? `维护客户 ${editing.value}` : '新建客户'))
 
 function blank() {
   return {
@@ -69,6 +76,36 @@ function riskTag(code) {
   return 'danger'
 }
 
+/** 新建：清空表单再开弹框，证件号在新建时可填。 */
+function startCreate() {
+  editing.value = ''
+  Object.assign(form, blank())
+  formVisible.value = true
+}
+
+/** 维护：把行数据回填进弹框，证件号置灰不可改。 */
+function startEdit(row) {
+  editing.value = row.customerNo
+  Object.assign(form, {
+    customerName: row.customerName,
+    shortName: row.shortName || '',
+    customerType: row.customerType,
+    certType: row.certType,
+    certNo: row.certNo,
+    country: row.country,
+    industry: row.industry || '',
+    legalPerson: row.legalPerson || '',
+    contactName: row.contactName || '',
+    contactPhone: row.contactPhone || '',
+    address: row.address || '',
+    riskLevel: row.riskLevel,
+    kycStatus: row.kycStatus,
+    kycExpireDate: row.kycExpireDate || '',
+    remark: row.remark || ''
+  })
+  formVisible.value = true
+}
+
 async function submit() {
   const f = form
   if (!f.customerName.trim()) {
@@ -97,41 +134,26 @@ async function submit() {
     operator: localStorage.getItem('chaibank.maker') || 'chen',
     remark: f.remark
   }
-  if (editing.value) {
-    await portalApi.customerUpdate(editing.value, body)
-    ElMessage.success('客户资料已更新')
-  } else {
-    await portalApi.customerCreate(body)
-    ElMessage.success('客户已建档')
+  saving.value = true
+  try {
+    if (editing.value) {
+      await portalApi.customerUpdate(editing.value, body)
+      ElMessage.success('客户资料已更新')
+    } else {
+      await portalApi.customerCreate(body)
+      ElMessage.success('客户已建档')
+    }
+    closeForm()
+    await load()
+  } finally {
+    saving.value = false
   }
-  closeForm()
-  await load()
 }
 
 function closeForm() {
-  Object.assign(form, blank())
+  formVisible.value = false
   editing.value = ''
-}
-
-function startEdit(row) {
-  editing.value = row.customerNo
-  Object.assign(form, {
-    customerName: row.customerName,
-    shortName: row.shortName || '',
-    customerType: row.customerType,
-    certType: row.certType,
-    certNo: row.certNo,
-    country: row.country,
-    industry: row.industry || '',
-    legalPerson: row.legalPerson || '',
-    contactName: row.contactName || '',
-    contactPhone: row.contactPhone || '',
-    address: row.address || '',
-    riskLevel: row.riskLevel,
-    kycStatus: row.kycStatus,
-    kycExpireDate: row.kycExpireDate || '',
-    remark: row.remark || ''
-  })
+  Object.assign(form, blank())
 }
 
 async function openDetail(row) {
@@ -162,6 +184,7 @@ onMounted(load)
       </div>
       <div class="row">
         <el-button @click="load()">刷新</el-button>
+        <el-button type="primary" @click="startCreate">新建客户</el-button>
       </div>
     </div>
 
@@ -189,83 +212,6 @@ onMounted(load)
     </div>
 
     <div class="card">
-      <div style="font-weight: 600; margin-bottom: 10px">
-        {{ editing ? `维护客户 ${editing}` : '新建客户' }}
-      </div>
-      <el-form label-width="96px" size="small">
-        <div class="row" style="flex-wrap: wrap; gap: 0 16px">
-          <el-form-item label="客户名称" style="width: 360px">
-            <el-input v-model="form.customerName" placeholder="企业全称或姓名" />
-          </el-form-item>
-          <el-form-item label="简称" style="width: 260px">
-            <el-input v-model="form.shortName" placeholder="选填" />
-          </el-form-item>
-          <el-form-item label="客户类型" style="width: 240px">
-            <el-select v-model="form.customerType" style="width: 100%">
-              <el-option v-for="o in [{ code: 'ENTERPRISE', label: '对公' }, { code: 'INDIVIDUAL', label: '对私' }]"
-                         :key="o.code" :label="o.label" :value="o.code" />
-            </el-select>
-          </el-form-item>
-        </div>
-        <div class="row" style="flex-wrap: wrap; gap: 0 16px">
-          <el-form-item label="证件类型" style="width: 240px">
-            <el-select v-model="form.certType" style="width: 100%" :disabled="!!editing">
-              <el-option v-for="o in [{ code: 'USCC', label: '统一社会信用代码' }, { code: 'ID_CARD', label: '身份证' }, { code: 'PASSPORT', label: '护照' }]"
-                         :key="o.code" :label="o.label" :value="o.code" />
-            </el-select>
-          </el-form-item>
-          <el-form-item label="证件号码" style="width: 340px">
-            <el-input v-model="form.certNo" :disabled="!!editing" placeholder="对公 18 位" />
-          </el-form-item>
-          <el-form-item label="国别" style="width: 200px">
-            <el-input v-model="form.country" placeholder="CN" />
-          </el-form-item>
-        </div>
-        <div class="row" style="flex-wrap: wrap; gap: 0 16px">
-          <el-form-item label="行业" style="width: 300px">
-            <el-input v-model="form.industry" placeholder="选填" />
-          </el-form-item>
-          <el-form-item label="法定代表人" style="width: 240px">
-            <el-input v-model="form.legalPerson" placeholder="选填" />
-          </el-form-item>
-          <el-form-item label="联系人" style="width: 220px">
-            <el-input v-model="form.contactName" placeholder="选填" />
-          </el-form-item>
-          <el-form-item label="联系电话" style="width: 240px">
-            <el-input v-model="form.contactPhone" placeholder="选填" />
-          </el-form-item>
-        </div>
-        <div class="row" style="flex-wrap: wrap; gap: 0 16px">
-          <el-form-item label="风险等级" style="width: 240px">
-            <el-select v-model="form.riskLevel" style="width: 100%">
-              <el-option v-for="o in [{ code: 'LOW', label: '低' }, { code: 'MEDIUM', label: '中' }, { code: 'HIGH', label: '高' }]"
-                         :key="o.code" :label="o.label" :value="o.code" />
-            </el-select>
-          </el-form-item>
-          <el-form-item label="KYC 状态" style="width: 240px">
-            <el-select v-model="form.kycStatus" style="width: 100%">
-              <el-option v-for="o in [{ code: 'PENDING', label: '待补' }, { code: 'PASSED', label: '已通过' }, { code: 'EXPIRED', label: '已过期' }]"
-                         :key="o.code" :label="o.label" :value="o.code" />
-            </el-select>
-          </el-form-item>
-          <el-form-item label="尽调到期" style="width: 260px">
-            <el-input v-model="form.kycExpireDate" placeholder="yyyy-MM-dd，不填按两年" />
-          </el-form-item>
-        </div>
-        <el-form-item label="注册地址">
-          <el-input v-model="form.address" placeholder="选填" style="max-width: 640px" />
-        </el-form-item>
-        <el-form-item label="备注">
-          <el-input v-model="form.remark" placeholder="选填" style="max-width: 640px" />
-        </el-form-item>
-        <el-form-item>
-          <el-button type="primary" @click="submit">{{ editing ? '保存' : '建档' }}</el-button>
-          <el-button v-if="editing" @click="closeForm">取消</el-button>
-        </el-form-item>
-      </el-form>
-    </div>
-
-    <div class="card" style="margin-top: 16px">
       <div class="row" style="margin-bottom: 12px">
         <el-input v-model="filter.keyword" placeholder="名称 / 客户号 / 证件号" clearable
                   style="width: 260px" @change="load()" />
@@ -326,6 +272,81 @@ onMounted(load)
         </el-table-column>
       </el-table>
     </div>
+
+    <el-dialog v-model="formVisible" :title="dialogTitle" width="780px" :close-on-click-modal="false"
+               class="form-dialog">
+      <el-form label-width="96px" label-position="right" size="default">
+        <div class="row" style="flex-wrap: wrap; gap: 0 16px">
+          <el-form-item label="客户名称" style="width: 350px">
+            <el-input v-model="form.customerName" placeholder="企业全称或姓名" />
+          </el-form-item>
+          <el-form-item label="简称" style="width: 250px">
+            <el-input v-model="form.shortName" placeholder="选填" />
+          </el-form-item>
+          <el-form-item label="客户类型" style="width: 190px">
+            <el-select v-model="form.customerType" style="width: 100%">
+              <el-option v-for="o in [{ code: 'ENTERPRISE', label: '对公' }, { code: 'INDIVIDUAL', label: '对私' }]"
+                         :key="o.code" :label="o.label" :value="o.code" />
+            </el-select>
+          </el-form-item>
+        </div>
+        <div class="row" style="flex-wrap: wrap; gap: 0 16px">
+          <el-form-item label="证件类型" style="width: 250px">
+            <el-select v-model="form.certType" style="width: 100%" :disabled="!!editing">
+              <el-option v-for="o in [{ code: 'USCC', label: '统一社会信用代码' }, { code: 'ID_CARD', label: '身份证' }, { code: 'PASSPORT', label: '护照' }]"
+                         :key="o.code" :label="o.label" :value="o.code" />
+            </el-select>
+          </el-form-item>
+          <el-form-item label="证件号码" style="width: 330px">
+            <el-input v-model="form.certNo" :disabled="!!editing" placeholder="对公 18 位" />
+          </el-form-item>
+          <el-form-item label="国别" style="width: 170px">
+            <el-input v-model="form.country" placeholder="CN" />
+          </el-form-item>
+        </div>
+        <div class="row" style="flex-wrap: wrap; gap: 0 16px">
+          <el-form-item label="行业" style="width: 290px">
+            <el-input v-model="form.industry" placeholder="选填" />
+          </el-form-item>
+          <el-form-item label="法定代表人" style="width: 250px">
+            <el-input v-model="form.legalPerson" placeholder="选填" />
+          </el-form-item>
+          <el-form-item label="联系人" style="width: 210px">
+            <el-input v-model="form.contactName" placeholder="选填" />
+          </el-form-item>
+        </div>
+        <div class="row" style="flex-wrap: wrap; gap: 0 16px">
+          <el-form-item label="联系电话" style="width: 250px">
+            <el-input v-model="form.contactPhone" placeholder="选填" />
+          </el-form-item>
+          <el-form-item label="风险等级" style="width: 190px">
+            <el-select v-model="form.riskLevel" style="width: 100%">
+              <el-option v-for="o in [{ code: 'LOW', label: '低' }, { code: 'MEDIUM', label: '中' }, { code: 'HIGH', label: '高' }]"
+                         :key="o.code" :label="o.label" :value="o.code" />
+            </el-select>
+          </el-form-item>
+          <el-form-item label="KYC 状态" style="width: 200px">
+            <el-select v-model="form.kycStatus" style="width: 100%">
+              <el-option v-for="o in [{ code: 'PENDING', label: '待补' }, { code: 'PASSED', label: '已通过' }, { code: 'EXPIRED', label: '已过期' }]"
+                         :key="o.code" :label="o.label" :value="o.code" />
+            </el-select>
+          </el-form-item>
+          <el-form-item label="尽调到期" style="width: 250px">
+            <el-input v-model="form.kycExpireDate" placeholder="yyyy-MM-dd，不填按两年" />
+          </el-form-item>
+        </div>
+        <el-form-item label="注册地址">
+          <el-input v-model="form.address" placeholder="选填" />
+        </el-form-item>
+        <el-form-item label="备注">
+          <el-input v-model="form.remark" type="textarea" :rows="2" placeholder="选填" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="closeForm">取消</el-button>
+        <el-button type="primary" :loading="saving" @click="submit">{{ editing ? '保存' : '建档' }}</el-button>
+      </template>
+    </el-dialog>
 
     <el-drawer v-model="drawer" title="一户视图" size="520px">
       <template v-if="detail">

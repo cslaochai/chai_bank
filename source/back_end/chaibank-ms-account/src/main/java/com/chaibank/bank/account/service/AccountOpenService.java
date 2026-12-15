@@ -1,12 +1,15 @@
 package com.chaibank.account.service;
 
 import com.chaibank.account.dto.AccountOpenDTO;
+import com.chaibank.account.dto.DepositDTO;
+import com.chaibank.account.dto.InternalAccountOpenDTO;
 import com.chaibank.account.entity.BankAccount;
 import com.chaibank.account.repository.BankAccountRepository;
 import com.chaibank.common.BizException;
 import com.chaibank.common.Enums;
 import com.chaibank.customer.entity.BankCustomer;
 import com.chaibank.customer.service.CustomerService;
+import com.chaibank.org.service.BankOrgService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -31,6 +34,11 @@ public class AccountOpenService {
 
     private final BankAccountRepository accounts;
     private final CustomerService customerService;
+    private final BankOrgService orgService;
+    private final BankAccountService accountService;
+
+    /** 内部户未指定归属方时的默认值：银行自有账户。 */
+    private static final String SELF_OWNER = "BANK_SELF";
 
     /** 对公开户时默认账户类型。 */
     @Value("${chaibank.account.default-type:CORPORATE_SETTLE}")
@@ -121,6 +129,86 @@ public class AccountOpenService {
         log.info("开户成功 accountNo={} customer={} type={} currency={} operator={}",
                 a.getAccountNo(), customerNo, accountType.name(), currency, dto.operator());
         return a;
+    }
+
+    /**
+     * 内部户开户：备付金、结算资金池、营运户、商户结算户。
+     *
+     * <p>内部户不挂客户，只挂法人；发卡备付金、卡对卡清算资金池、卡对卡收款商户结算户
+     * 都从这里开。开完若带了期初金额，直接走柜面入金落一笔 OPENING 流水，
+     * 免得账户有余额却没有第一笔账、走势图和期初对不上。
+     *
+     * @param dto 入参
+     * @return 开户后的账户
+     */
+    @Transactional
+    public BankAccount openInternal(InternalAccountOpenDTO dto) {
+        String orgNo = trim(dto.orgNo());
+        if (orgNo == null) {
+            throw new BizException("内部户必须指定归属法人");
+        }
+        orgService.require(orgNo);
+
+        String type = trim(dto.accountType());
+        if (type == null) {
+            throw new BizException("请选择内部账户类型");
+        }
+        Enums.AccountType accountType;
+        try {
+            accountType = Enums.AccountType.valueOf(type.toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException e) {
+            throw new BizException("账户类型不存在：" + type);
+        }
+        if (accountType.customerFacing()) {
+            throw new BizException("「" + accountType.label() + "」是对客账户，请走对客开户");
+        }
+
+        String currency = trim(dto.currency());
+        currency = currency == null ? defaultCurrency : currency.toUpperCase(Locale.ROOT);
+        if (!allowedCurrencies().contains(currency)) {
+            throw new BizException("不支持的币种：" + currency);
+        }
+
+        String ownerRef = trim(dto.ownerRef());
+        ownerRef = ownerRef == null ? SELF_OWNER : ownerRef;
+        if (accounts.existsOpenByOrg(orgNo, accountType.name(), currency, ownerRef)) {
+            throw new BizException(orgNo + " 已有同类型同币种的内部户在正常使用：" + accountType.label()
+                    + " " + currency + "（" + ownerRef + "）");
+        }
+
+        String accountName = trim(dto.accountName());
+        if (accountName == null) {
+            accountName = orgService.nameOf(orgNo) + "-" + accountType.label();
+        }
+
+        long opening = dto.openingMinor() == null ? 0L : dto.openingMinor();
+        if (opening < 0) {
+            throw new BizException("期初余额不能为负数");
+        }
+
+        BankAccount a = new BankAccount();
+        a.setAccountNo(nextAccountNo());
+        a.setAccountName(accountName);
+        a.setOrgNo(orgNo);
+        a.setAccountType(accountType.name());
+        a.setCurrency(currency);
+        a.setBalanceMinor(0L);
+        a.setAvailableMinor(0L);
+        a.setStatus(Enums.AccountStatus.ACTIVE.name());
+        a.setOwnerRef(ownerRef);
+        a.setOpenedAt(LocalDateTime.now());
+        a.setCreatedAt(LocalDateTime.now());
+        a.setUpdatedAt(LocalDateTime.now());
+        accounts.save(a);
+        log.info("内部户开户成功 accountNo={} org={} type={} currency={} owner={} operator={}",
+                a.getAccountNo(), orgNo, accountType.name(), currency, ownerRef, dto.operator());
+
+        if (opening > 0) {
+            accountService.deposit(new DepositDTO(a.getAccountNo(), opening, currency,
+                    "OPEN-" + a.getAccountNo(), Enums.BizType.OPENING.name(),
+                    "期初结转", trim(dto.remark()) == null ? "开户期初余额" : dto.remark()));
+        }
+        return accounts.findByAccountNo(a.getAccountNo()).orElse(a);
     }
 
     /** 关户。 */

@@ -154,11 +154,12 @@ function receipt(row) {
   window.open(portalApi.receiptUrl(row.txnNo), '_blank')
 }
 
-/* ---------- 对客开户 ---------- */
+/* ---------- 开户：对客 / 内部户 ---------- */
 
 const openVisible = ref(false)
 const opening = ref(false)
 const customers = ref([])
+const openMode = ref('CUSTOMER')
 const openForm = reactive({
   customerNo: '',
   accountType: 'CORPORATE_SETTLE',
@@ -167,19 +168,48 @@ const openForm = reactive({
   orgNo: ''
 })
 
+// 内部户：备付金、资金池、营运户、商户结算户，挂法人不挂客户
+const internalForm = reactive({
+  orgNo: '',
+  accountType: 'PIA_CNY',
+  currency: 'CNY',
+  accountName: '',
+  ownerRef: '',
+  openingYuan: null
+})
+
+const internalTypes = [
+  { value: 'PIA_CNY', label: '人民币备付金户' },
+  { value: 'PIA_FX', label: '外汇备付金户' },
+  { value: 'SETTLE_POOL', label: '结算资金池' },
+  { value: 'OPERATING', label: '营运户' },
+  { value: 'MERCHANT_SETTLE', label: '商户结算户' }
+]
+
 // 只让正常且尽调已过的客户进下拉，避免选了才被拦
 async function showOpen() {
   customers.value = (await portalApi.customers({ status: 'ACTIVE' }))
     .filter(c => c.kycStatus === 'PASSED')
+  openMode.value = 'CUSTOMER'
   openForm.customerNo = ''
   openForm.accountType = 'CORPORATE_SETTLE'
   openForm.currency = 'CNY'
   openForm.accountName = ''
   openForm.orgNo = ''
+  internalForm.orgNo = orgFilter.value || ''
+  internalForm.accountType = 'PIA_CNY'
+  internalForm.currency = 'CNY'
+  internalForm.accountName = ''
+  internalForm.ownerRef = ''
+  internalForm.openingYuan = null
   openVisible.value = true
 }
 
 async function submitOpen() {
+  if (openMode.value === 'INTERNAL') {
+    await submitInternal()
+    return
+  }
   if (!openForm.customerNo) {
     ElMessage.warning('先选客户，没有档案就去客户管理里建档')
     return
@@ -194,6 +224,31 @@ async function submitOpen() {
       orgNo: openForm.orgNo || undefined
     })
     ElMessage.success(`已开户 ${a.accountNo}`)
+    openVisible.value = false
+    await loadAccounts()
+    await selectAccount(a.accountNo)
+  } finally {
+    opening.value = false
+  }
+}
+
+/** 内部户开户：必须选法人，期初按元填，后端落 OPENING 期初流水。 */
+async function submitInternal() {
+  if (!internalForm.orgNo) {
+    ElMessage.warning('内部户要指定归属法人')
+    return
+  }
+  opening.value = true
+  try {
+    const a = await portalApi.openInternalAccount({
+      orgNo: internalForm.orgNo,
+      accountType: internalForm.accountType,
+      currency: internalForm.currency,
+      accountName: internalForm.accountName || undefined,
+      ownerRef: internalForm.ownerRef || undefined,
+      openingMinor: internalForm.openingYuan == null ? 0 : Math.round(internalForm.openingYuan * 100)
+    })
+    ElMessage.success(`已开内部户 ${a.accountNo}`)
     openVisible.value = false
     await loadAccounts()
     await selectAccount(a.accountNo)
@@ -352,8 +407,13 @@ async function runRecon() {
       </div>
     </div>
 
-    <el-dialog v-model="openVisible" title="开户" width="480px">
-      <el-form label-width="86px">
+    <el-dialog v-model="openVisible" title="开户" width="520px" :close-on-click-modal="false">
+      <el-radio-group v-model="openMode" size="small" style="margin-bottom: 14px">
+        <el-radio-button value="CUSTOMER">对客开户</el-radio-button>
+        <el-radio-button value="INTERNAL">内部户开户</el-radio-button>
+      </el-radio-group>
+
+      <el-form v-if="openMode === 'CUSTOMER'" label-width="86px">
         <el-form-item label="客户">
           <el-select v-model="openForm.customerNo" filterable placeholder="选客户（仅正常且尽调已过）" style="width: 100%">
             <el-option v-for="c in customers" :key="c.customerNo"
@@ -380,9 +440,41 @@ async function runRecon() {
           </el-select>
         </el-form-item>
       </el-form>
+
+      <el-form v-else label-width="86px">
+        <el-form-item label="归属法人">
+          <el-select v-model="internalForm.orgNo" placeholder="必选，分境内 / 境外" style="width: 100%">
+            <el-option v-for="o in orgState.list" :key="o.orgNo" :label="`${o.orgName}（${o.orgNo}）`" :value="o.orgNo" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="账户类型">
+          <el-select v-model="internalForm.accountType" style="width: 100%">
+            <el-option v-for="t in internalTypes" :key="t.value" :label="t.label" :value="t.value" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="币种">
+          <el-select v-model="internalForm.currency" style="width: 100%">
+            <el-option v-for="c in ['CNY', 'USD', 'EUR', 'HKD', 'SGD']" :key="c" :label="c" :value="c" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="户名">
+          <el-input v-model="internalForm.accountName" placeholder="不填按法人名+类型自动拼" />
+        </el-form-item>
+        <el-form-item label="归属方">
+          <el-input v-model="internalForm.ownerRef" placeholder="商户结算户填商户号，不填记 BANK_SELF" />
+        </el-form-item>
+        <el-form-item label="期初余额">
+          <el-input-number v-model="internalForm.openingYuan" :min="0" :controls="false"
+                           placeholder="0" style="width: 160px" />
+          <span class="muted" style="margin-left: 8px">元，落一笔期初流水</span>
+        </el-form-item>
+      </el-form>
+
       <template #footer>
         <el-button @click="openVisible = false">取消</el-button>
-        <el-button type="primary" :loading="opening" @click="submitOpen">确认开户</el-button>
+        <el-button type="primary" :loading="opening" @click="submitOpen">
+          {{ openMode === 'INTERNAL' ? '确认开内部户' : '确认开户' }}
+        </el-button>
       </template>
     </el-dialog>
 

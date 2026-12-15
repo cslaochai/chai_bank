@@ -61,6 +61,21 @@ public class BankAccountRepository extends ServiceImpl<BankAccountMapper, BankAc
                 .ne(BankAccount::getStatus, Enums.AccountStatus.CLOSED.name())) > 0;
     }
 
+    /**
+     * 判断同一法人同类型同币种同归属方下是否已有未销户账户。
+     *
+     * <p>内部户按归属方分：银行自有备付金（BANK_SELF）与平台、商户的同类户可以并存，
+     * 但同一个主体不许挂两个同类型同币种的账户。
+     */
+    public boolean existsOpenByOrg(String orgNo, String accountType, String currency, String ownerRef) {
+        return count(Wrappers.<BankAccount>lambdaQuery()
+                .eq(BankAccount::getOrgNo, orgNo)
+                .eq(BankAccount::getAccountType, accountType)
+                .eq(BankAccount::getCurrency, currency)
+                .eq(BankAccount::getOwnerRef, ownerRef)
+                .ne(BankAccount::getStatus, Enums.AccountStatus.CLOSED.name())) > 0;
+    }
+
     /** 取 6217 开头账号里的最大账号，用于顺延发号。 */
     public String maxCustomerAccountNo() {
         BankAccount one = getOne(Wrappers.<BankAccount>lambdaQuery()

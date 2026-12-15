@@ -1,6 +1,7 @@
 package com.chaibank.portal.controller;
 
 import com.chaibank.account.dto.AccountOpenDTO;
+import com.chaibank.account.dto.InternalAccountOpenDTO;
 import com.chaibank.account.entity.BankAccount;
 import com.chaibank.account.service.AccountOpenService;
 import com.chaibank.common.ApiResult;
@@ -33,6 +34,12 @@ public class AccountOpenController {
     @PostMapping("/accounts")
     public ApiResult<BankAccount> open(@RequestBody AccountOpenDTO dto) {
         return ApiResult.ok(accountOpenService.open(dto));
+    }
+
+    /** 内部户开户：备付金、结算资金池、营运户、商户结算户，挂法人不挂客户。 */
+    @PostMapping("/accounts/internal")
+    public ApiResult<BankAccount> openInternal(@RequestBody InternalAccountOpenDTO dto) {
+        return ApiResult.ok(accountOpenService.openInternal(dto));
     }
 
     /** 关户，余额必须清零。 */

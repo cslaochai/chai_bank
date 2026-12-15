@@ -18,12 +18,16 @@ function Check($name, $cond, $detail) {
 
 function Req($method, $path, $body) {
   $args = @{ Uri = "$Base$path"; Method = $method; SkipHttpErrorCheck = $true }
+  if ($script:Token) { $args.Headers = @{ Authorization = "Bearer $($script:Token)" } }
   if ($null -ne $body) {
     $args.ContentType = "application/json"
     $args.Body = ($body | ConvertTo-Json -Depth 6)
   }
   return (Invoke-WebRequest @args).Content | ConvertFrom-Json
 }
+
+$script:Token = (Req "POST" "/api/portal/login" @{ username = "admin"; password = "bank123" }).data.token
+$tag = "SMOKE-$((Get-Random -Minimum 1000 -Maximum 9999))"
 
 $cert = "91310000MA9ACCX$((Get-Random -Minimum 100 -Maximum 999))"
 
@@ -116,6 +120,54 @@ Check "关户后可重开同币种" ($reopen.code -eq 200) "code=$($reopen.code)
 Write-Host "== 账户列表能看到新户 =="
 $all = @((Invoke-RestMethod "$Base/api/bank/accounts").data)
 Check "全量账户含新开户" (@($all | Where-Object accountNo -eq $a.accountNo).Count -eq 1) "count=$(@($all).Count)"
+
+Write-Host "== 内部户开户：备付金 / 资金池 / 商户结算 =="
+$pia = Req "POST" "/api/bank/accounts/internal" @{
+  orgNo        = "CHB-SG"
+  accountType  = "PIA_FX"
+  currency     = "USD"
+  accountName  = "冒烟内部备付金户"
+  ownerRef     = $tag
+  openingMinor = 123400
+  operator     = "chen"
+  remark       = "内部户冒烟期初"
+}
+Check "内部户开户成功" ($pia.code -eq 200) "code=$($pia.code) $($pia.message)"
+Check "不挂客户" ($null -eq $pia.data.customerNo) "cif=$($pia.data.customerNo)"
+Check "类型与币种对" ($pia.data.accountType -eq "PIA_FX" -and $pia.data.currency -eq "USD") "$($pia.data.accountType)/$($pia.data.currency)"
+Check "归属方按入参" ($pia.data.ownerRef -eq $tag) "owner=$($pia.data.ownerRef)"
+Check "期初已入账" ([long]$pia.data.balanceMinor -eq 123400) "bal=$($pia.data.balanceMinor)"
+$txns = @((Invoke-RestMethod "$Base/api/bank/accounts/$($pia.data.accountNo)/txns" -Headers @{ Authorization = "Bearer $($script:Token)" }).data.records)
+Check "期初落 OPENING 流水" (@($txns | Where-Object bizType -eq "OPENING").Count -ge 1) "txns=$($txns.Count)"
+
+Write-Host "== 内部户开户拦截 =="
+$dupInt = Req "POST" "/api/bank/accounts/internal" @{ orgNo = "CHB-SG"; accountType = "PIA_FX"; currency = "USD"; ownerRef = $tag }
+Check "同主体同类型同币种重复被拦" ($dupInt.code -ne 0) "msg=$($dupInt.message)"
+$custType = Req "POST" "/api/bank/accounts/internal" @{ orgNo = "CHB-SG"; accountType = "CORPORATE_SETTLE" }
+Check "对客类型拦在内部口" ($custType.code -ne 0) "msg=$($custType.message)"
+$noOrg = Req "POST" "/api/bank/accounts/internal" @{ accountType = "OPERATING" }
+Check "缺法人被拦" ($noOrg.code -ne 0) "msg=$($noOrg.message)"
+$badIntType = Req "POST" "/api/bank/accounts/internal" @{ orgNo = "CHB-SG"; accountType = "WHATEVER" }
+Check "内部口非法类型被拦" ($badIntType.code -ne 0) "msg=$($badIntType.message)"
+$badIntCcy = Req "POST" "/api/bank/accounts/internal" @{ orgNo = "CHB-SG"; accountType = "OPERATING"; currency = "GBP" }
+Check "内部口币种白名单生效" ($badIntCcy.code -ne 0) "msg=$($badIntCcy.message)"
+$intClose = Req "POST" "/api/bank/accounts/$($pia.data.accountNo)/close"
+Check "内部户有余额不能关户" ($intClose.code -ne 0) "msg=$($intClose.message)"
+
+Write-Host "== 期初冲正后内部户可关 =="
+$openingTxn = ($txns | Where-Object bizType -eq "OPENING" | Select-Object -First 1).txnNo
+$rev = Req "POST" "/api/portal/txns/$openingTxn/reverse" @{ reason = "冒烟清理"; operator = "chen" }
+Check "期初可冲正" ($rev.code -eq 200) "txn=$openingTxn"
+$piaAfter = (Invoke-RestMethod "$Base/api/bank/accounts/$($pia.data.accountNo)" -Headers @{ Authorization = "Bearer $($script:Token)" }).data
+Check "冲正后余额归零" ([long]$piaAfter.balanceMinor -eq 0) "bal=$($piaAfter.balanceMinor)"
+$piaClose = Req "POST" "/api/bank/accounts/$($pia.data.accountNo)/close?reason=%E5%86%92%E7%83%9F%E6%B8%85%E7%90%86"
+Check "内部户关户成功" ($piaClose.data.status -eq "CLOSED") "status=$($piaClose.data.status)"
+
+Write-Host "== 内部户零余额可关 =="
+$tmpInt = Req "POST" "/api/bank/accounts/internal" @{ orgNo = "CHB-SG"; accountType = "MERCHANT_SETTLE"; currency = "USD"; ownerRef = "SMOKE_MCH" }
+Check "零期初内部户开户成功" ($tmpInt.code -eq 200) "no=$($tmpInt.data.accountNo)"
+$tmpClosed = Req "POST" "/api/bank/accounts/$($tmpInt.data.accountNo)/close?reason=%E5%86%92%E7%83%9F%E6%B8%85%E7%90%86"
+Check "零余额内部户可关户" ($tmpClosed.data.status -eq "CLOSED") "status=$($tmpClosed.data.status)"
 
 Write-Host "== 清理 =="
 $null = Req "POST" "/api/bank/accounts/$($reopen.data.accountNo)/close"
