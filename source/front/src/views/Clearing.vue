@@ -1,6 +1,6 @@
 <script setup>
 import { onMounted, reactive, ref, computed } from 'vue'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import portalApi from '@/api/portal'
 import { money, time } from '@/lib/format'
 
@@ -148,6 +148,18 @@ async function releaseQueue() {
   await loadMessages()
 }
 
+/** 调整成员日间透支额度。 */
+async function editOverdraft(row) {
+  const { value } = await ElMessageBox.prompt(
+    `${row.name}（${row.participantNo}）日间透支额度（元，0 表示不允许透支）`,
+    '调整透支额度',
+    { inputValue: String((row.overdraftLimitMinor || 0) / 100), inputPattern: /^\d+(\.\d{1,2})?$/ }
+  )
+  await portalApi.updateOverdraft(row.participantNo, Math.round(Number(value) * 100))
+  ElMessage.success('额度已更新')
+  await loadParticipants()
+}
+
 onMounted(async () => {
   await loadQueue()
   await loadParticipants()
@@ -250,6 +262,28 @@ onMounted(async () => {
         <span class="muted">
           收款账号以 999 结尾会被清算机构拒绝（AC04），用来演示拒绝路径
         </span>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">清算成员与日间透支额度</div>
+      <el-table :data="participants" size="small">
+        <el-table-column prop="participantNo" label="成员号" width="120" />
+        <el-table-column prop="name" label="机构" width="160" />
+        <el-table-column prop="bic" label="BIC" width="110" />
+        <el-table-column prop="currency" label="币种" width="80" />
+        <el-table-column prop="settleAccountNo" label="清算账户" width="180" />
+        <el-table-column label="透支额度" width="130" align="right">
+          <template #default="{ row }">{{ money(row.overdraftLimitMinor || 0) }}</template>
+        </el-table-column>
+        <el-table-column label="操作" width="110">
+          <template #default="{ row }">
+            <el-button link type="primary" @click="editOverdraft(row)">调整额度</el-button>
+          </template>
+        </el-table-column>
+      </el-table>
+      <div class="muted" style="margin-top: 8px">
+        余额不足时先在「余额 + 透支额度」内透支，仍不够才进排队；额度为 0 即不允许透支
       </div>
     </div>
 

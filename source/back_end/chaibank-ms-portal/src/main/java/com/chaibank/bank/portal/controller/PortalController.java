@@ -42,6 +42,7 @@ import java.util.List;
 public class PortalController {
 
     private final PortalService portal;
+    private final com.chaibank.portal.service.PortalStatsService statsService;
     private final BankAccountService accounts;
     private final PayoutService payouts;
     private final StatementService statements;
@@ -121,6 +122,12 @@ public class PortalController {
     @GetMapping("/overview")
     public ApiResult<OverviewVO> overview() {
         return ApiResult.ok(portal.overview());
+    }
+
+    /** 运营看板：清算、卡、工单、营业日的当日汇总。 */
+    @GetMapping("/stats")
+    public ApiResult<com.chaibank.portal.vo.PortalStatsVO> stats() {
+        return ApiResult.ok(statsService.stats());
     }
 
     /** 账户列表，可按法人过滤。 */

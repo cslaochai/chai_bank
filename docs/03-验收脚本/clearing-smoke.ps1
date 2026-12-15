@@ -117,6 +117,16 @@ Check "0800 应答 00" ($echo.responseCode -eq "00" -and $echo.macValid) "MAC �
 $files = (Invoke-RestMethod "$Base/api/bank/settle/files?limit=5").data
 Check "清算文件可查" ($null -ne $files) "VSS"
 
+Write-Host "== 自动差错单与额度维护 =="
+$returnTickets = (Invoke-RestMethod "$Base/api/bank/tickets?category=RETURN&limit=20").data
+Check "退汇自动开单" (@($returnTickets | Where-Object { $_.sourceRef -like "CAMT*" }).Count -ge 1) "$(@($returnTickets).Count) 单"
+$chargebackTickets = (Invoke-RestMethod "$Base/api/bank/tickets?category=CHARGEBACK&limit=20").data
+Check "拒付自动开单" (@($chargebackTickets).Count -ge 1) "$(@($chargebackTickets).Count) 单"
+$od = (Invoke-RestMethod "$Base/api/bank/clearing/participants/CHAI_CN/overdraft?limitMinor=50000000" -Method Post).data
+Check "额度可维护" ($od.overdraftLimitMinor -eq 50000000) "$($od.overdraftLimitMinor)"
+$neg = Invoke-RestMethod "$Base/api/bank/clearing/participants/CHAI_CN/overdraft?limitMinor=-100" -Method Post
+Check "负额度被拦" ($neg.code -eq 400) $neg.message
+
 Write-Host ""
 Write-Host ("结果：PASS {0} / FAIL {1}" -f $ok, $bad)
 if ($bad -gt 0) { exit 1 }

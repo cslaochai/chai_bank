@@ -49,6 +49,7 @@ public class ClearingMessageService {
     private final BankClearingMessageRepository messages;
     private final BankClearingQueueRepository queue;
     private final ClearingSettlementService settlement;
+    private final com.chaibank.ops.ticket.service.TicketService tickets;
 
     /** 报文鉴别码密钥，演示明文，生产放 HSM。 */
     @Value("${chaibank.clearing.mac-key:0123456789ABCDEF0123456789ABCDEF}")
@@ -61,6 +62,10 @@ public class ClearingMessageService {
     /** 排队最长挂起时长（分钟），超时自动撤销，避免报文永久滞留。 */
     @Value("${chaibank.clearing.queue-expire-minutes:120}")
     private long queueExpireMinutes;
+
+    /** 退汇时限（小时）：报文清算后超过窗口不再受理退汇。 */
+    @Value("${chaibank.clearing.return-window-hours:72}")
+    private long returnWindowHours;
 
     /** 成员机构清单。 */
     public List<BankParticipant> participants() {
@@ -80,6 +85,27 @@ public class ClearingMessageService {
     /** 某报文派生的回执与退汇报文。 */
     public List<BankClearingMessage> related(String msgId) {
         return messages.listByRef(msgId);
+    }
+
+    /**
+     * 维护成员的日间透支额度。
+     *
+     * @param participantNo 成员号
+     * @param limitMinor    额度（分）
+     * @return 更新后的成员
+     */
+    @Transactional
+    public BankParticipant updateOverdraft(String participantNo, long limitMinor) {
+        if (limitMinor < 0) {
+            throw new BizException("透支额度不能为负：" + limitMinor);
+        }
+        BankParticipant p = participants.findByNo(participantNo)
+                .orElseThrow(() -> new BizException("清算成员不存在：" + participantNo));
+        p.setOverdraftLimitMinor(limitMinor);
+        p.setUpdatedAt(LocalDateTime.now());
+        participants.updateById(p);
+        log.info("成员 {} 透支额度调整为 {} 分", participantNo, limitMinor);
+        return p;
     }
 
     /** 排队中的报文与历史记录。 */
@@ -137,6 +163,9 @@ public class ClearingMessageService {
                     q.setReason("排队超时撤销");
                     q.setReleasedAt(LocalDateTime.now());
                     queue.updateById(q);
+                    tickets.auto("CLEARING", msg.getMsgId(), "清算排队超时撤销",
+                            "报文挂满 " + queueExpireMinutes + " 分钟仍无法扣账，已按 AM04 撤销",
+                            msg.getAmountMinor(), msg.getCurrency(), "CHB-CN", "P2");
                     log.info("排队报文超时撤销 {}", q.getMsgId());
                 }
                 continue;
@@ -245,6 +274,11 @@ public class ClearingMessageService {
         BankClearingMessage ack = buildAck(msg, reject ? "RJCT" : queued ? "PDNG" : "ACSC",
                 rejectCode, rejectReason);
         messages.save(ack);
+        if (reject) {
+            tickets.auto("CLEARING", msgId, "清算报文被拒 " + rejectCode,
+                    rejectReason == null ? "商户/账户校验未通过" : rejectReason,
+                    dto.amountMinor(), currency, "CHB-CN", "P3");
+        }
 
         log.info("跨境汇款 {} {} {} {} -> {}, 状态 {}", msgId, currency,
                 dto.amountMinor(), sender.getParticipantNo(), receiver.getParticipantNo(), msg.getStatus());
@@ -267,6 +301,11 @@ public class ClearingMessageService {
         }
         if (!"ACSC".equals(origin.getStatus())) {
             throw new BizException("报文当前状态不可退汇：" + origin.getStatus());
+        }
+        if (origin.getCreatedAt() != null
+                && origin.getCreatedAt().plusHours(returnWindowHours).isBefore(LocalDateTime.now())) {
+            throw new BizException("退汇时限已过（" + returnWindowHours + " 小时），请走差错工单处理："
+                    + origin.getMsgId());
         }
         String code = reasonCode == null || reasonCode.isBlank() ? "AC04" : reasonCode.toUpperCase();
         String msgIdNew = IdGen.next("CAMT");
@@ -313,6 +352,9 @@ public class ClearingMessageService {
                         settlement.reverseReturn(sender, receiver, origin.getAmountMinor(),
                                 origin.getCurrency(), origin.getMsgId())));
         log.info("跨境退汇 {} 关联 {}", msgIdNew, msgId);
+        tickets.auto("RETURN", msgIdNew, "跨境退汇 " + code,
+                "对 " + msgId + " 发起退汇：" + returnReason(code),
+                origin.getAmountMinor(), origin.getCurrency(), "CHB-CN", "P2");
         return cxl;
     }
 

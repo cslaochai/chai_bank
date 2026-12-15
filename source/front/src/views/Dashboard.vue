@@ -5,6 +5,7 @@ import { accountTypeText, authResultText, authResultType, money, time } from '@/
 import { loadOrgs, orgName, orgState, regionText } from '@/lib/orgs'
 
 const overview = ref(null)
+const stats = ref(null)
 const auths = ref([])
 const loading = ref(false)
 const orgs = orgState
@@ -32,6 +33,7 @@ async function load() {
   loading.value = true
   try {
     overview.value = await portalApi.overview()
+    stats.value = await portalApi.stats()
     auths.value = await portalApi.auths(8)
   } finally {
     loading.value = false
@@ -64,6 +66,40 @@ onMounted(async () => {
           <div class="stat-label">{{ regionText(o.region) }} · {{ o.orgNo }}</div>
           <div class="stat-value" style="font-size: 17px">{{ o.orgName }}</div>
           <div class="stat-foot">BIN {{ o.binPrefix }} · 本位币 {{ o.baseCurrency }} · {{ o.bic }}</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card" style="margin-bottom: 16px">
+      <div class="row">
+        <strong>运营看板</strong>
+        <span class="hint">营业日 {{ stats?.bizDate || '-' }} · 当日清算、卡、工单汇总，取自然日口径</span>
+      </div>
+      <div class="stat-grid mt-3">
+        <div class="stat">
+          <div class="stat-label">当日报文</div>
+          <div class="stat-value">{{ stats?.clearingToday || 0 }}</div>
+          <div class="stat-foot">被拒 {{ stats?.clearingRejected || 0 }} · 排队提交 {{ stats?.clearingPending || 0 }}</div>
+        </div>
+        <div class="stat">
+          <div class="stat-label">排队待放行</div>
+          <div class="stat-value">{{ stats?.queuePending || 0 }}</div>
+          <div class="stat-foot">额度补充后由调度器自动重试</div>
+        </div>
+        <div class="stat">
+          <div class="stat-label">在途拒付</div>
+          <div class="stat-value">{{ stats?.chargebackOpen || 0 }}</div>
+          <div class="stat-foot">已发起未答复 + 已申驳待仲裁</div>
+        </div>
+        <div class="stat">
+          <div class="stat-label">在用卡</div>
+          <div class="stat-value">{{ stats?.cardsActive || 0 }}</div>
+          <div class="stat-foot">卡总数 {{ stats?.cardsTotal || 0 }}</div>
+        </div>
+        <div class="stat">
+          <div class="stat-label">差错工单</div>
+          <div class="stat-value">{{ stats?.ticketsOpen || 0 }}</div>
+          <div class="stat-foot">处理中 {{ stats?.ticketsProcessing || 0 }}</div>
         </div>
       </div>
     </div>

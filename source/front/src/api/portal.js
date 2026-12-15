@@ -5,6 +5,7 @@ export default {
   login: body => request.post('/portal/login', body),
   me: () => request.get('/portal/me'),
   overview: () => request.get('/portal/overview'),
+  stats: () => request.get('/portal/stats'),
   orgs: () => request.get('/portal/orgs'),
   accounts: params => request.get('/portal/accounts', { params }),
   txns: (accountNo, params) => request.get(`/portal/accounts/${accountNo}/txns`, { params }),
@@ -36,6 +37,8 @@ export default {
   settleFileContent: fileNo => request.get(`/bank/settle/files/${fileNo}/content`),
   /** 跨境清算报文（ISO 20022）。 */
   participants: () => request.get('/bank/clearing/participants'),
+  updateOverdraft: (no, limitMinor) =>
+    request.post(`/bank/clearing/participants/${no}/overdraft`, null, { params: { limitMinor } }),
   clearingMessages: limit => request.get('/bank/clearing/messages', { params: { limit } }),
   clearingMessage: msgId => request.get(`/bank/clearing/messages/${msgId}`),
   clearingRelated: msgId => request.get(`/bank/clearing/messages/${msgId}/related`),

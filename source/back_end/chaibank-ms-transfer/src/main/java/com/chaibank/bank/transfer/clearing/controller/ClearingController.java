@@ -32,6 +32,13 @@ public class ClearingController {
         return ApiResult.ok(clearing.participants());
     }
 
+    /** 调整成员的日间透支额度。 */
+    @PostMapping("/participants/{participantNo}/overdraft")
+    public ApiResult<BankParticipant> overdraft(@PathVariable String participantNo,
+                                                @RequestParam long limitMinor) {
+        return ApiResult.ok(clearing.updateOverdraft(participantNo, limitMinor));
+    }
+
     /** 最近报文。 */
     @GetMapping("/messages")
     public ApiResult<List<BankClearingMessage>> messages(@RequestParam(defaultValue = "50") int limit) {

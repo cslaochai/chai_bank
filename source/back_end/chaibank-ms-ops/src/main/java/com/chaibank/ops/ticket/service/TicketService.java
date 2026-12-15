@@ -154,4 +154,27 @@ public class TicketService {
             throw new BizException("工单已解决或已关闭，不能再分派：" + t.getStatus());
         }
     }
+
+    /**
+     * 业务侧自动开单：开单失败不影响主流程。
+     *
+     * @param category    类别
+     * @param sourceRef   来源单据号
+     * @param title       标题
+     * @param detail      描述
+     * @param amountMinor 金额（分）
+     * @param currency    币种
+     * @param orgNo       法人
+     * @param priority    优先级
+     * @return 新单，失败返回 null
+     */
+    public BankExceptionTicket auto(String category, String sourceRef, String title, String detail,
+                                    Long amountMinor, String currency, String orgNo, String priority) {
+        try {
+            return create(new TicketDTO(category, sourceRef, title, detail, amountMinor, currency, orgNo, priority));
+        } catch (RuntimeException e) {
+            log.warn("自动开单失败 {} {}：{}", category, sourceRef, e.getMessage());
+            return null;
+        }
+    }
 }

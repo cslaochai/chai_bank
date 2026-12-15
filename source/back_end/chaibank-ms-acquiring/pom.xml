@@ -35,6 +35,10 @@
       <groupId>com.chaibank</groupId>
       <artifactId>chaibank-ms-account</artifactId>
     </dependency>
+    <dependency>
+      <groupId>com.chaibank</groupId>
+      <artifactId>chaibank-ms-ops</artifactId>
+    </dependency>
   </dependencies>
 
 </project>

@@ -59,6 +59,7 @@ public class ChargebackService {
     private final com.chaibank.account.mapper.BankAccountMapper accountMapper;
     private final com.chaibank.account.repository.BankTxnRepository txns;
     private final ObjectMapper objectMapper;
+    private final com.chaibank.ops.ticket.service.TicketService tickets;
 
     /** 收单行（ChaiPay）在本行的清算账户，拒付出资方。 */
     @Value("${chaibank.chargeback.acquirer-account:6217000000000001}")
@@ -135,6 +136,9 @@ public class ChargebackService {
         chargebacks.save(cb);
         // 发起即冻结收单行头寸：钱还在账上，但不能再被别处用掉
         hold(cb);
+        tickets.auto("CHARGEBACK", no, "拒付受理 " + code,
+                "持卡人 " + cb.getCardNoMasked() + " 对 " + auth.getAuthNo() + " 发起拒付：" + cb.getReasonText(),
+                cb.getAmountMinor(), cb.getCurrency(), cb.getOrgNo(), "P1");
         log.info("拒付发起 {} 授权 {} 金额 {} 原因 {}", no, auth.getAuthNo(), dto.amountMinor(), code);
         return cb;
     }
