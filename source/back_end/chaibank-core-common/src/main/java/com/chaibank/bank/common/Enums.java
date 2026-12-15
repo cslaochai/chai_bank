@@ -630,4 +630,76 @@ public final class Enums {
             return label;
         }
     }
+
+    /** 操作员角色：制单只管录，复核才能放款。 */
+    public enum OperatorRole {
+        MAKER("制单员"),
+        CHECKER("复核员"),
+        ADMIN("管理员");
+
+        private final String label;
+
+        OperatorRole(String label) {
+            this.label = label;
+        }
+
+        /** 中文名。 */
+        public String label() {
+            return label;
+        }
+
+        /** 能不能录入单据。 */
+        public boolean canSubmit() {
+            return this == MAKER || this == ADMIN;
+        }
+
+        /** 能不能复核放款。 */
+        public boolean canApprove() {
+            return this == CHECKER || this == ADMIN;
+        }
+
+        /** 按码取值，非法直接报错。 */
+        public static OperatorRole of(String code) {
+            if (code == null || code.isBlank()) {
+                throw new com.chaibank.common.BizException("请选择操作员角色");
+            }
+            for (OperatorRole r : values()) {
+                if (r.name().equalsIgnoreCase(code)) {
+                    return r;
+                }
+            }
+            throw new com.chaibank.common.BizException("不支持的操作员角色：" + code);
+        }
+    }
+
+    /** 操作员状态。 */
+    public enum OperatorStatus {
+        ACTIVE("正常"),
+        DISABLED("停用"),
+        LOCKED("锁定");
+
+        private final String label;
+
+        OperatorStatus(String label) {
+            this.label = label;
+        }
+
+        /** 中文名。 */
+        public String label() {
+            return label;
+        }
+
+        /** 按码取值。 */
+        public static OperatorStatus of(String code) {
+            if (code == null || code.isBlank()) {
+                throw new com.chaibank.common.BizException("请选择操作员状态");
+            }
+            for (OperatorStatus s : values()) {
+                if (s.name().equalsIgnoreCase(code)) {
+                    return s;
+                }
+            }
+            throw new com.chaibank.common.BizException("不支持的操作员状态：" + code);
+        }
+    }
 }

@@ -151,5 +151,16 @@ export default {
     request.post(`/bank/batch-payments/${no}/reject`, null, { params: { checker, reason } }),
   batchCancel: (no, operator, reason) =>
     request.post(`/bank/batch-payments/${no}/cancel`, null, { params: { operator, reason } }),
-  batchReceiptUrl: no => `/api/bank/batch-payments/${no}/receipt.csv`
+  batchReceiptUrl: no => `/api/bank/batch-payments/${no}/receipt.csv`,
+  /** 操作员与权限。 */
+  operators: params => request.get('/bank/operators', { params }),
+  operatorSummary: () => request.get('/bank/operators/summary'),
+  operatorByLogin: login => request.get(`/bank/operators/by-login/${login}`),
+  operatorCreate: body => request.post('/bank/operators', body),
+  operatorUpdate: (opNo, body) => request.put(`/bank/operators/${opNo}`, body),
+  operatorStatus: (opNo, value) => request.post(`/bank/operators/${opNo}/status`, null, { params: { value } }),
+  operatorAccounts: opNo => request.get(`/bank/operators/${opNo}/accounts`),
+  operatorRemove: opNo => request.delete(`/bank/operators/${opNo}`),
+  operatorBind: (opNo, accountNos, canPay) =>
+    request.post(`/bank/operators/${opNo}/accounts`, accountNos, { params: { canPay } })
 }

@@ -50,6 +50,7 @@ public class BatchPaymentService {
     private final BatchItemExecutor itemExecutor;
     private final TransferPolicy transferPolicy;
     private final BatchPolicy policy;
+    private final com.chaibank.operator.service.OperatorService operatorService;
 
     /**
      * 录入批次：校验明细、算合计，达阈值转待复核。
@@ -72,6 +73,9 @@ public class BatchPaymentService {
         if (!"ACTIVE".equals(payer.getStatus())) {
             throw new BizException("付款账户状态不可代发：" + payer.getStatus());
         }
+        // 录入人权限与账户授权先过一遍，再谈明细
+        com.chaibank.operator.entity.BankOperator maker =
+                operatorService.assertMaker(dto.maker(), payer.getAccountNo());
         List<BatchItemDTO> rows = dto.items();
         if (rows.size() > policy.maxItems()) {
             throw new BizException("单批明细不能超过 " + policy.maxItems() + " 条，当前 " + rows.size() + " 条");
@@ -102,6 +106,8 @@ public class BatchPaymentService {
         if (total > policy.totalLimit()) {
             throw new BizException("整批合计超过上限 " + policy.totalLimit() / 100.0 + " 元");
         }
+        operatorService.assertWithinLimit(maker, total,
+                batches.sumAcceptedByMakerOfDay(dto.maker(), LocalDate.now().atStartOfDay()));
 
         BankBatchPayment batch = new BankBatchPayment();
         batch.setBatchNo(dto.batchNo() == null || dto.batchNo().isBlank() ? IdGen.next("BAT") : dto.batchNo());
@@ -149,6 +155,7 @@ public class BatchPaymentService {
         if (checker.equals(batch.getMaker())) {
             throw new BizException("复核人不能与录入人相同，请换人复核");
         }
+        operatorService.assertChecker(checker, batch.getMaker());
         batch.setChecker(checker);
         batch.setCheckedAt(LocalDateTime.now());
         batch.setUpdatedAt(LocalDateTime.now());
@@ -173,6 +180,7 @@ public class BatchPaymentService {
         if (reason == null || reason.isBlank()) {
             throw new BizException("退回必须写原因");
         }
+        operatorService.assertChecker(checker, batch.getMaker());
         batch.setStatus(Enums.BatchStatus.REJECTED.name());
         batch.setChecker(checker);
         batch.setCheckedAt(LocalDateTime.now());

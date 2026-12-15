@@ -36,8 +36,8 @@ chai_bank 是一套银行端模拟系统，独立部署（端口 8096，独立�
 | 维度 | 现状 |
 |---|---|
 | 后端 | 8 个 Maven 模块，单一可部署单元 |
-| 管理端 | 9 个页面 + 登录：总览、账户与流水、出款、对账单、记账分录、卡授权监控、网络与清算、跨境清算、接口密钥 |
-| 数据库 | MySQL 8，36 张表 / 22 个建表脚本，主键统一雪花号 |
+| 管理端 | 16 个页面 + 登录：总览、账户与流水、转账与复核、批量代发、操作员与权限、出款、对账单、记账分录、卡授权监控、卡片管理、网络与清算、跨境清算、拒付处理、运营与日终、监管报送、接口密钥 |
+| 数据库 | MySQL 8，38 张表 / 23 个建表脚本，主键统一雪花号 |
 | 接口 | 网银面 `/api/portal/**`（Bearer 令牌）、机机面 `/api/bank/**`（合作方签名验签） |
 | 存量数据 | 2 家法人、6 个账户、6 家清算成员、1382 条记账分录、86 笔卡授权 |
 
@@ -107,6 +107,7 @@ chai_bank 是一套银行端模拟系统，独立部署（端口 8096，独立�
 **转账与双人复核**：网银录入指令后按金额分流——低于免复核阈值（默认 5 万元）直接执行，达到阈值必须他人复核；复核人等于录入人、非录入人撤销、非待复核态复核、重复录入一律拦下，每一步 `SUBMIT / APPROVE / REJECT / CANCEL` 都留痕。行内转账当场两腿记账（付款户 `DEBIT`、收款户 `CREDIT`、手续费入营运户），跨行与跨境先把款项收进本行清算户，再交给清算域发 `pacs.008`，跨境按账户币种自动切境内/境外法人发起。收款人簿按法人隔离，同账号同行号唯一，被引用一次累加一次使用次数。
 
 **批量代发**：代发工资、批量付款、批量退款统一走批次——明细可从 Excel 直接粘贴，后端按「户名,账号,开户行,金额」逐行解析并逐行给校验结论，不合规行标红、提交时剔除；一批只审一次，合计过阈值要他人复核。执行时每笔明细落一条转账指令，记账、报文、限额与单笔转账同一口径，但每笔跑独立事务，一笔失败（账号销户、余额不足）只废自己那一行，同批其他行照常入账，批次落到 `PARTIAL_FAILED` 并逐行写失败原因；回执 CSV 带批次头与每笔指令号，可直接给客户对账。
+**操作员与权限**：制单、复核不再自由填字符串，全部挂到 ank_operator 在册人员——角色 MAKER / CHECKER / ADMIN 决定能不能录、能不能批，ank_operator_account 决定能不能从某个户付款，单笔与单日限额按人算（与账户维度日累计各算一遍，两道都过才放行）。同人复核、停用或锁定的人办理业务、未授权账户出款都在入口拦下；操作员页可增删改、启停、整体替换账户授权，角色和状态的中文名走同一套数据字典。operator-permission-smoke.ps1 39 项覆盖角色牵制、限额、授权与批量代发共用同一套断言。
 **看板走势**：首页按自然日切近 7 / 14 / 30 天，授权笔数与通过笔数、授权与清算金额、出入账、清算报文笔数四张图，末位是今天；数据来自 `/api/portal/stats/trend`，一天一次聚合，图表是手写 SVG，悬停出当日明细，不引前端图表库。
 **监控**：`/actuator/health` 探活、`/actuator/prometheus` 出指标，带 `application=chaibank-server` 标签，可直接接 Prometheus + Grafana 看 JVM、HTTP 与业务积压。
 
@@ -172,10 +173,10 @@ chai_bank/
 │   │   └── chaibank-web/        启动模块，端口 8096
 │   └── front/                   Vue 3 网银端，端口 5179
 └── docs/
-    ├── 01-初始化DDL/            22 个脚本，36 张表
-    ├── 02-接口清单.md           二十章，含报文、清算文件、卡片与运营
+    ├── 01-初始化DDL/            23 个脚本，38 张表
+    ├── 02-接口清单.md           四十四章，含报文、清算文件、卡片、运营、转账、代发与操作员权限
     ├── 03-三本账对接.md         平台账 / 通道账 / 银行账怎么对上
-    ├── 03-验收脚本/             clearing-smoke / chargeback-smoke / ops-card-smoke / session-sign-sla-smoke / compliance-key-smoke / aml-delivery-export / dictionary-reversal-report / transfer-approval-smoke / batch-payment-smoke / constant-dict-8583-smoke
+    ├── 03-验收脚本/             clearing-smoke / chargeback-smoke / ops-card-smoke / session-sign-sla-smoke / compliance-key-smoke / aml-delivery-export / dictionary-reversal-report / transfer-approval-smoke / batch-payment-smoke / operator-permission-smoke / constant-dict-8583-smoke
     └── shots/                   页面截图
 ```
 

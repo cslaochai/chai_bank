@@ -115,3 +115,13 @@ chaibank:
     single-item-limit-minor: ${CHAIBANK_BATCH_SINGLE_ITEM_LIMIT:20000000}
     # 整批合计上限，默认 2000 万元
     total-limit-minor: ${CHAIBANK_BATCH_TOTAL_LIMIT:2000000000}
+  # 操作员与权限：制单 / 复核 / 管理员三档
+  operator:
+    # 新操作员默认单笔限额，500 万元
+    default-single-limit-minor: ${CHAIBANK_OPERATOR_SINGLE_LIMIT:500000000}
+    # 新操作员默认单日限额，2000 万元
+    default-daily-limit-minor: ${CHAIBANK_OPERATOR_DAILY_LIMIT:2000000000}
+    # 新操作员默认归属法人
+    default-org: ${CHAIBANK_OPERATOR_DEFAULT_ORG:CHB-CN}
+    # 是否校验操作员对付款账户的授权（演示默认校验）
+    enforce-account: ${CHAIBANK_OPERATOR_ENFORCE_ACCOUNT:true}

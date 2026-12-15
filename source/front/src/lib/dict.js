@@ -28,19 +28,21 @@ export function useDicts() {
 /**
  * 取中文名。
  *
- * @param {object} dict 字典对象
+ * @param {object} dict 字典对象（也接受 useDicts() 返回的 ref）
  * @param {string} group 枚举名，如 TicketStatus
  * @param {string} code 码值
  * @returns {string} 中文名，字典里没有就退回码值
  */
 export function dictText(dict, group, code) {
   if (!code) return '-'
-  const items = dict?.[group]?.items || []
+  const d = dict?.value ?? dict
+  const items = d?.[group]?.items || []
   const hit = items.find(i => i.code === code)
   return hit ? hit.label : code
 }
 
 /** 取下拉选项：`[{ code, label }]`。 */
 export function dictOptions(dict, group) {
-  return dict?.[group]?.items || []
+  const d = dict?.value ?? dict
+  return d?.[group]?.items || []
 }

@@ -1,0 +1,48 @@
+-- 23 操作员与权限：企业网银的制单员 / 复核员 / 管理员，以及账户授权范围
+-- 制单只管录入，复核才能放款，管理员维护操作员；限额按人设，不按角色一刀切
+
+CREATE TABLE IF NOT EXISTS bank_operator (
+  id BIGINT PRIMARY KEY COMMENT '雪花主键',
+  op_no VARCHAR(32) NOT NULL COMMENT '操作员编号',
+  login_name VARCHAR(64) NOT NULL COMMENT '登录名',
+  op_name VARCHAR(64) NOT NULL COMMENT '姓名',
+  role VARCHAR(16) NOT NULL COMMENT '角色：MAKER 制单员 / CHECKER 复核员 / ADMIN 管理员',
+  org_no VARCHAR(16) NOT NULL DEFAULT 'CHB-CN' COMMENT '归属法人',
+  dept VARCHAR(64) DEFAULT NULL COMMENT '部门',
+  phone VARCHAR(32) DEFAULT NULL COMMENT '手机号',
+  single_limit_minor BIGINT NOT NULL DEFAULT 500000000 COMMENT '本人单笔限额（分）',
+  daily_limit_minor BIGINT NOT NULL DEFAULT 2000000000 COMMENT '本人单日限额（分）',
+  status VARCHAR(16) NOT NULL COMMENT '状态：ACTIVE 启用 / DISABLED 停用 / LOCKED 锁定',
+  remark VARCHAR(255) DEFAULT NULL COMMENT '备注',
+  created_at DATETIME NOT NULL COMMENT '创建时间',
+  updated_at DATETIME NOT NULL COMMENT '更新时间',
+  UNIQUE KEY uk_login_name (login_name),
+  UNIQUE KEY uk_op_no (op_no),
+  KEY idx_role (role),
+  KEY idx_org (org_no)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='网银操作员';
+
+CREATE TABLE IF NOT EXISTS bank_operator_account (
+  id BIGINT PRIMARY KEY COMMENT '雪花主键',
+  op_no VARCHAR(32) NOT NULL COMMENT '操作员编号',
+  account_no VARCHAR(32) NOT NULL COMMENT '授权账户',
+  can_pay TINYINT NOT NULL DEFAULT 1 COMMENT '是否可发起支付：1 可付 / 0 只读',
+  created_at DATETIME NOT NULL COMMENT '创建时间',
+  UNIQUE KEY uk_op_account (op_no, account_no),
+  KEY idx_account (account_no)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='操作员账户授权';
+
+INSERT IGNORE INTO bank_operator (id, op_no, login_name, op_name, role, org_no, dept, phone, single_limit_minor, daily_limit_minor, status, remark, created_at, updated_at) VALUES
+(2391000000000000001, 'OP20261215000001', 'chen', '陈思远', 'MAKER', 'CHB-CN', '资金运营部', '13800000001', 500000000, 2000000000, 'ACTIVE', '制单员，负责录入转账与代发', NOW(), NOW()),
+(2391000000000000002, 'OP20261215000002', 'li', '李慧', 'CHECKER', 'CHB-CN', '资金运营部', '13800000002', 500000000, 2000000000, 'ACTIVE', '复核员，负责复核放款', NOW(), NOW()),
+(2391000000000000003, 'OP20261215000003', 'sun', '孙磊', 'MAKER', 'CHB-CN', '财务部', '13800000003', 200000000, 1000000000, 'ACTIVE', '制单员，限额较低', NOW(), NOW()),
+(2391000000000000004, 'OP20261215000004', 'wang', '王倩', 'MAKER', 'CHB-SG', '海外结算部', '13800000004', 500000000, 2000000000, 'ACTIVE', '境外法人制单员', NOW(), NOW()),
+(2391000000000000005, 'OP20261215000005', 'admin', '系统管理员', 'ADMIN', 'CHB-CN', '科技部', '13800000005', 500000000, 2000000000, 'ACTIVE', '管理员，可维护操作员与复核', NOW(), NOW());
+
+INSERT IGNORE INTO bank_operator_account (id, op_no, account_no, can_pay, created_at) VALUES
+(2391000000000001001, 'OP20261215000001', '6217000000000001', 1, NOW()),
+(2391000000000001002, 'OP20261215000001', '6217000000000003', 0, NOW()),
+(2391000000000001003, 'OP20261215000002', '6217000000000001', 1, NOW()),
+(2391000000000001004, 'OP20261215000003', '6217000000000001', 1, NOW()),
+(2391000000000001005, 'OP20261215000004', '6217000000000005', 1, NOW()),
+(2391000000000001006, 'OP20261215000005', '6217000000000001', 1, NOW()),(2391000000000001007, 'OP20261215000004', '6217000000000001', 1, NOW()),(2391000000000001008, 'OP20261215000004', '6217000000000006', 1, NOW());

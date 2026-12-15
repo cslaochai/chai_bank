@@ -49,6 +49,7 @@ public class TransferService {
     private final ClearingMessageService clearing;
     private final BankParticipantRepository participants;
     private final TransferPolicy policy;
+    private final com.chaibank.operator.service.OperatorService operatorService;
 
     /**
      * 录入转账：校验要素与限额，落待复核；小额（低于免复核阈值）直接执行。
@@ -77,6 +78,11 @@ public class TransferService {
             throw new BizException("付款账户币种为 " + payer.getCurrency() + "，不能转 " + currency);
         }
         assertWithinLimits(payer.getAccountNo(), dto.amountMinor());
+        // 录入人必须在册、角色可录、账户有付款权，限额还要过本人那一档
+        com.chaibank.operator.entity.BankOperator maker =
+                operatorService.assertMaker(dto.maker(), payer.getAccountNo());
+        operatorService.assertWithinLimit(maker, dto.amountMinor(),
+                orders.sumAcceptedByMakerOfDay(dto.maker(), LocalDate.now().atStartOfDay()));
         if (type == Enums.TransferType.INTERNAL) {
             assertInternalPayee(dto.payerAccountNo(), dto.payeeAccountNo(), currency);
         } else if (dto.payeeAccountNo().endsWith("999")) {
@@ -343,7 +349,7 @@ public class TransferService {
                 .last("limit 1")).stream().findFirst();
     }
 
-    /** 复核人与录入人不能同一个，这是双人复核的底线。 */
+    /** 复核人与录入人不能同一个，且复核人得有复核权限，这是双人复核的底线。 */
     private void assertNotMaker(BankTransferOrder order, String checker) {
         if (checker == null || checker.isBlank()) {
             throw new BizException("请提供复核人");
@@ -351,6 +357,7 @@ public class TransferService {
         if (checker.equals(order.getMaker())) {
             throw new BizException("复核人不能与录入人相同，请换人复核");
         }
+        operatorService.assertChecker(checker, order.getMaker());
     }
 
     /** 写一条流水。 */

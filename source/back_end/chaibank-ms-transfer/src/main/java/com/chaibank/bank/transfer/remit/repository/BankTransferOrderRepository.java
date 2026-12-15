@@ -51,4 +51,15 @@ public class BankTransferOrderRepository extends ServiceImpl<BankTransferOrderMa
                 .mapToLong(o -> o.getAmountMinor() == null ? 0L : o.getAmountMinor())
                 .sum();
     }
+
+    /** 某录入人当日已受理金额合计，算操作员日累计限额用。 */
+    public long sumAcceptedByMakerOfDay(String maker, LocalDateTime from) {
+        return list(Wrappers.<BankTransferOrder>lambdaQuery()
+                .eq(BankTransferOrder::getMaker, maker)
+                .ge(BankTransferOrder::getSubmittedAt, from)
+                .notIn(BankTransferOrder::getStatus, "REJECTED", "CANCELLED"))
+                .stream()
+                .mapToLong(o -> o.getAmountMinor() == null ? 0L : o.getAmountMinor())
+                .sum();
+    }
 }
