@@ -11,10 +11,12 @@ import com.chaibank.acquiring.repository.CardChargebackRepository;
 import com.chaibank.common.BizException;
 import com.chaibank.common.Enums;
 import com.chaibank.common.IdGen;
+import com.chaibank.common.notify.PartnerEvent;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -53,6 +55,8 @@ public class ChargebackService {
     private final com.chaibank.account.repository.BankTxnRepository txns;
     private final ObjectMapper objectMapper;
     private final com.chaibank.ops.ticket.service.TicketService tickets;
+    /** 拒付发起后要主动通知收单机构，由门户层负责投递与签名。 */
+    private final ApplicationEventPublisher events;
 
     /** 收单行（ChaiPay）在本行的清算账户，拒付出资方。 */
     @Value("${chaibank.chargeback.acquirer-account:6217000000000001}")
@@ -132,6 +136,16 @@ public class ChargebackService {
                 "持卡人 " + cb.getCardNoMasked() + " 对 " + auth.getAuthNo() + " 发起拒付：" + cb.getReasonText(),
                 cb.getAmountMinor(), cb.getCurrency(), cb.getOrgNo(), "P1");
         log.info("拒付发起 {} 授权 {} 金额 {} 原因 {}", no, auth.getAuthNo(), dto.amountMinor(), code);
+        // 同步应答只回给调用方；收单机构真正要处理的是这条反向通知
+        events.publishEvent(new PartnerEvent("CHARGEBACK.RAISED", no, Map.of(
+                "chargebackNo", no,
+                "authNo", auth.getAuthNo(),
+                "amountMinor", cb.getAmountMinor(),
+                "currency", cb.getCurrency() == null ? "" : cb.getCurrency(),
+                "reasonCode", code,
+                "reasonText", cb.getReasonText() == null ? "" : cb.getReasonText(),
+                "merchantName", cb.getMerchantName() == null ? "" : cb.getMerchantName(),
+                "dueDate", cb.getDueDate() == null ? "" : cb.getDueDate().toString())));
         return cb;
     }
 

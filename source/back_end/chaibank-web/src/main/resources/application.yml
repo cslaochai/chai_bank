@@ -49,6 +49,18 @@ chaibank:
   # 机机接口签名：带 X-Partner-Id 一律验签；enforce=true 时未签名直接 401
   api-signature:
     enforce: ${CHAIBANK_SIGN_ENFORCE:false}
+    # 合作方未单独配 qps 时的默认配额，次/秒；<=0 不限
+    qps: ${CHAIBANK_SIGN_QPS:100}
+  # 机机接口证书链：信任锚从本地 CA（csssl，8092/ssl）的公开端点拉，登记后按链验签
+  ca:
+    base-url: ${CHAIBANK_CA_BASE:http://localhost:8092/ssl}
+    # 本行信任哪个公司域签出的客户端证书：填对手方（ChaiPay）在 CA 里的公司域 USCC，
+    # 不是本行自己的域，更不能蹭医院主体；未建域时留空即按 default 取
+    company-uscc: ${CHAIBANK_CA_USCC:91430104MA4PAY001A}
+    # true=未带客户端证书一律 401；false=证书模式与 partner_key 公钥模式并存
+    require-cert: ${CHAIBANK_CA_REQUIRE_CERT:false}
+    # true=每笔再调 CA 在线校验复核吊销（CA 不可达时拒绝，生产建议开）
+    verify-online: ${CHAIBANK_CA_VERIFY_ONLINE:false}
   # 响应签名：银行用自己的私钥签，收单方按公布的公钥验（演示密钥明文，生产走 HSM）
   signing:
     key-id: CHAIBANK

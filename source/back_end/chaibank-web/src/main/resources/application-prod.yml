@@ -1,0 +1,13 @@
+# 生产覆盖：机机接口必须签名，不允许匿名调用
+chaibank:
+  api-signature:
+    enforce: true
+    qps: 100
+  ca:
+    # 生产只认 CA 签发的客户端证书，且每笔在线复核吊销
+    require-cert: true
+    verify-online: true
+
+logging:
+  level:
+    com.chaibank: WARN

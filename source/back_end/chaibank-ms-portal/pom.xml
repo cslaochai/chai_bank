@@ -15,6 +15,12 @@
   <description>网银与机机接口：登录令牌、门户聚合、银行对外 API</description>
 
   <dependencies>
+    <!-- 编译期注解处理：实体与本模块的 record/POJO 依赖 Lombok 生成访问器，缺了它编译直接报找不到 setter -->
+    <dependency>
+      <groupId>org.projectlombok</groupId>
+      <artifactId>lombok</artifactId>
+      <optional>true</optional>
+    </dependency>
     <dependency>
       <groupId>org.springframework.boot</groupId>
       <artifactId>spring-boot-starter-web</artifactId>
@@ -51,6 +57,37 @@
       <groupId>com.chaibank</groupId>
       <artifactId>chaibank-ms-transfer</artifactId>
     </dependency>
+    <!-- 国密 SM2：本机 CA 签的是 SM2 证书，JDK 认不出这条曲线，证书解析/链校验/验签都交给 BouncyCastle -->
+    <dependency>
+      <groupId>org.bouncycastle</groupId>
+      <artifactId>bcprov-jdk18on</artifactId>
+      <version>1.78.1</version>
+    </dependency>
+    <dependency>
+      <groupId>org.bouncycastle</groupId>
+      <artifactId>bcpkix-jdk18on</artifactId>
+      <version>1.78.1</version>
+    </dependency>
   </dependencies>
+
+  <build>
+    <plugins>
+      <!-- 显式声明注解处理器：本模块的实体大量使用 Lombok，处理器不在 processorpath 上时
+           getter/setter 一个都不会生成，编译期直接报「找不到 setter」 -->
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-compiler-plugin</artifactId>
+        <configuration>
+          <annotationProcessorPaths>
+            <path>
+              <groupId>org.projectlombok</groupId>
+              <artifactId>lombok</artifactId>
+              <version>1.18.36</version>
+            </path>
+          </annotationProcessorPaths>
+        </configuration>
+      </plugin>
+    </plugins>
+  </build>
 
 </project>

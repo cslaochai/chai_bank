@@ -83,6 +83,10 @@ chai_bank 是一套银行端模拟系统，独立部署（端口 8096，独立�
 
 **签名与密钥**：银行响应统一用 ECDSA P-256 私钥签名，公钥通过 `/api/bank/signing-key` 公布，ChaiPay 侧反向验签；机机接口带 `X-Partner-Id` 走合作方密钥验签。
 
+**接口接入加固**：机机面按真实网关五道防线做——密钥标识 `X-Key-Id` 多钥并行（换钥不停服）、`effective_from/expires_at` 到期自动失效、`allowed_ips` 支持 CIDR 的白名单、按密钥秒级 QPS 配额（超限 429）、每次调用落 `api_call_log` 审计（含拒绝原因与请求体摘要）。改钥入口挪到网银面 `/api/portal/partner-keys`，机机面不再能自助换钥；`api-signature-smoke.ps1` 23 项覆盖全链路。
+
+**证书链接入（对接 csssl CA）**：接入从「登记一把公钥」升到「认 CA 证书链」——信任锚存 `api_trust_anchor`，可在接口密钥页一键从 CA 公开端点拉根与二级 CA；合作方证书存 `partner_cert`，序列号绑定合作方与密钥标识，CA 只证明「是我签的」，谁持有靠这张台账；请求带 `X-Client-Cert` 单行 PEM，服务端 PKIX 搭链到锚、核对时效与台账后用证书公钥验签，审计记 `cert_serial`。**证书走 CA 的 RA 流程**（提交 → 指定审批人批准 → 签发），私钥只在申请方本地生成、从不出门，签发结果与私钥合成 PKCS12 配到收单侧。**公司域按法人主体分**：CA 里 ChaiBank（`91430104MA4BANK01D`）与 ChaiPay（`91430104MA4PAY001A`）各一个独立域、各自根 CA 与 5 名密钥保管人，银行只认对手方 ChaiPay 域，别家主体（如医院）签的证书一律链校验失败。行内 CA 若签国密 SM2 证书（曲线 1.2.156.10197.1.301），JDK 认不出，证书解析、链校验与 `SM3withSM2` 验签统一走 BouncyCastle。`cert-chain-smoke.ps1` 覆盖拉锚、跨域拒绝、真证书正向 200、状态机各类拒绝与国密正反向。
+
 **签名密钥轮换**：密钥带版本存 `bank_signing_key`，首次启动把配置密钥落成 v1，轮换时生成新对升版本、旧对停用但保留公钥；报文记 `sign_key_version`，验签按版本取钥，轮换后历史报文照样能验。
 
 **监管报送**：pacs.008 清算成功时按金额自动生成大额待报记录（阈值默认 200 万元，同报文只报一次），可疑交易人工登记并写可疑点；状态 `PENDING → SUBMITTED → ACCEPTED`，重复报送与越级受理都会被拦。
@@ -231,7 +235,8 @@ pwsh -NoProfile -File docs\03-验收脚本\clearing-smoke.ps1
 | `server.port` | 8096 | 后端端口 |
 | `spring.datasource.url` | 内网 MySQL 实例的 `chaibank` 库 | 与 chaipay 同实例、独立 schema |
 | `chaibank.signing.private-key` / `public-key` | ECDSA P-256 | 响应签名密钥，演示明文，生产走 HSM |
-| `chaibank.api-signature.enforce` | `${CHAIBANK_SIGN_ENFORCE:false}` | 机机接口是否强制验签 |
+| `chaibank.api-signature.enforce` | `${CHAIBANK_SIGN_ENFORCE:false}` | 机机接口是否强制验签，`application-prod.yml` 置 true |
+| `chaibank.api-signature.qps` | `${CHAIBANK_SIGN_QPS:100}` | 合作方未单独配配额时的默认 QPS |
 | `chaibank.network.mac-key` | 16 字节十六进制 | ISO 8583 DE64 MAC 密钥 |
 | `chaibank.clearing.mac-key` | 32 位 | 跨境报文鉴别码密钥 |
 | `chaibank.token-secret` | `${CHAIBANK_TOKEN_SECRET:…}` | 网银令牌签名密钥，8 小时有效 |
